@@ -389,6 +389,7 @@
     let abortCtrl = null;
     let streamIdx = null;
     let streamRunId = 0;
+    let runStreamedAny = false;
     const modelInfoCache = new Map();
     const webFlattenRequiredCache = new Map();
 
@@ -635,12 +636,16 @@
           escapedEmphasis.push(delimiter);
           return `\x01EM${escapedEmphasis.length - 1}\x01`;
         });
-        s = s.replace(/\*\*\*([^\*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>');
-        s = s.replace(/___([^_\n]+)___/g, '<strong><em>$1</em></strong>');
-        s = s.replace(/\*\*([^\*\n]+)\*\*/g, '<strong>$1</strong>');
-        s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
-        s = s.replace(/(^|[^\w*\\])\*(?=[^\s*])([^\*\n]*[^\s*])\*(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
-        s = s.replace(/(^|[^\w_\\])_(?=\w)([^_\n]*\w)_(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
+        for (let round = 0; round < 8; round++) {
+            const beforeRound = s;
+            s = s.replace(/\*\*\*([^\*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+            s = s.replace(/___([^_\n]+)___/g, '<strong><em>$1</em></strong>');
+            s = s.replace(/\*\*([^\*\n]+)\*\*/g, '<strong>$1</strong>');
+            s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+          s = s.replace(/(^|[^\w*\\])\*(?=[^\s*])([^\*\n]*[^\s*])\*(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
+          s = s.replace(/(^|[^\w_\\])_(?=\w)([^_\n]*\w)_(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
+          if (s === beforeRound) break;
+        }
         s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
         s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+(?:\([^)]*\)[^)\s]*)*)\)/g, (match, text, href) => {
           const safeHref = sanitizeUrl(href);
@@ -657,6 +662,7 @@
       const lines = text.split('\n');
       const out = [];
       let paraLines = [], listLines = [], tableLines = [];
+      let pendingBlanks = false;
 
       function flushAll() {
         if (paraLines.length) {
@@ -671,7 +677,8 @@
         if (listLines.length) {
           const tag = listLines[0].type;
           const items = listLines.map(l => `<li>${formatInline(l.text)}</li>`).join('');
-          out.push(`<${tag}>${items}</${tag}>`);
+          const startAttr = tag === 'ol' && listLines[0].num && listLines[0].num !== '1' ? ` start="${listLines[0].num}"` : '';
+          out.push(`<${tag}${startAttr}>${items}</${tag}>`);
           listLines = [];
         }
         if (tableLines.length) {
@@ -682,6 +689,15 @@
 
       for (let i = 0; i < lines.length; i++) {
         let line = lines[i], trimmed = line.trim();
+
+        if (pendingBlanks) {
+          const continuesList = listLines.length && (
+            (listLines[0].type === 'ul' && /^(\s*)([-*+])\s+/.test(line)) ||
+            (listLines[0].type === 'ol' && /^(\s*)\d+\.\s+/.test(line))
+          );
+          if (!continuesList) flushAll();
+          pendingBlanks = false;
+        }
 
         if (/^\[\[BLK\d+\]\]$/.test(trimmed)) { flushAll(); out.push(trimmed); continue; }
 
@@ -718,7 +734,7 @@
         const olMatch = line.match(/^(\s*)(\d+)\.\s+(.*)$/);
         if (olMatch) {
           if (tableLines.length || paraLines.length || (listLines.length && listLines[0].type !== 'ol')) flushAll();
-          listLines.push({ type: 'ol', text: olMatch[3] });
+          listLines.push({ type: 'ol', text: olMatch[3], num: olMatch[2] });
           continue;
         }
 
@@ -728,7 +744,7 @@
           continue;
         }
         
-        if (trimmed === '') { flushAll(); continue; }
+        if (trimmed === '') { pendingBlanks = true; continue; }
 
         if (tableLines.length || listLines.length) flushAll();
         paraLines.push(line);
@@ -1200,7 +1216,7 @@
       executeInference(scrollBefore);
     }
 
-    async function executeInference(scrollBefore = null) {
+    async function executeInference(scrollBefore = null, restoreTail = null) {
       if (abortCtrl) {
         abortCtrl.abort();
         abortCtrl = null;
@@ -1214,6 +1230,9 @@
       sendBtn.classList.add('stop');
       statusSpan.textContent = state.settings.webSearch?.enabled ? 'Thinking with web search...' : 'Thinking...';
       const runId = ++streamRunId;
+      abortCtrl = new AbortController();
+      const mySignal = abortCtrl.signal;
+      runStreamedAny = false;
 
       const limit = Math.max(1, parseInt(state.settings.contextLength) || 10);
       const recent = state.messages.slice(-limit);
@@ -1229,6 +1248,7 @@
       const base = state.settings.apiBase.replace(/\/+$/, '');
       const url = base + '/chat/completions';
       const includeAssistantReasoning = await requiresAssistantReasoning(base, state.model);
+      if (runId !== streamRunId || mySignal.aborted) return;
 
       const makePayload = (includeAssistantReasoning, flattenHistory = false) => {
         const useWebTool = Boolean(state.settings.webSearch?.enabled);
@@ -1253,7 +1273,6 @@
       if (!scrollBefore) scrollBefore = captureTextTail();
       appendMessage('assistant', '');
       scrollToBottomIfTextCrossed(scrollBefore);
-      abortCtrl = new AbortController();
 
       const postPayload = (payload) => fetch(url, {
         method: 'POST',
@@ -1264,7 +1283,7 @@
           'Authorization': 'Bearer ' + state.settings.apiKey
         },
         body: JSON.stringify(payload),
-        signal: abortCtrl.signal
+        signal: mySignal
       });
 
       const readStream = async (res) => {
@@ -1378,6 +1397,7 @@
           }
 
           const streamResult = await readStream(res);
+          runStreamedAny = streamResult.streamedAny;
           if (!streamResult.error) {
             if (canFlattenHistory) {
               markWebFlattenRequired(base, state.model, usedFlatten);
@@ -1407,6 +1427,11 @@
           updateLastMessage((state.messages[state.messages.length - 1]?.content || '') + '\n\n`[Stopped]`', undefined, runId);
         } else {
           updateLastMessage('**Error:** ' + err.message, undefined, runId);
+          if (restoreTail && !runStreamedAny) {
+            state.messages = state.messages.concat(restoreTail);
+            saveState(state);
+            renderChat();
+          }
         }
       } finally {
         if (runId === streamRunId) {
@@ -1623,12 +1648,13 @@
         const msgRow = retryBtn.closest('.msg');
         const idx = msgRow ? parseInt(msgRow.dataset.idx, 10) : NaN;
         if (!isNaN(idx) && state.messages[idx] && state.messages[idx].role === 'user') {
+          const removed = state.messages.slice(idx + 1);
           state.messages = state.messages.slice(0, idx + 1);
           state.chats[state.activeTab] = state.messages;
           streamIdx = null;
           saveState(state);
           renderChat();
-          executeInference();
+          executeInference(null, removed.length ? removed : null);
         }
         return;
       }
