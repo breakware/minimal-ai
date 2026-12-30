@@ -382,7 +382,7 @@
     }
 
     function saveState(s) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, messages: undefined })); return true; } catch (e) { return false; }
     }
 
     let state = loadState();
@@ -517,10 +517,20 @@
         return `${prefix}[[MATHD${mathExpressions.length - 1}]]`;
       });
 
+      text = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, formula) => {
+        mathExpressions.push({ formula: formula.trim(), display: false });
+        return `[[MATHI${mathExpressions.length - 1}]]`;
+      });
+
+      text = text.replace(/(^|[^$])\$([^\s$]+)\$(?!\$)/g, (match, prefix, formula) => {
+        mathExpressions.push({ formula, display: false });
+        return `${prefix}[[MATHI${mathExpressions.length - 1}]]`;
+      });
+
       function renderMath(index) {
         const expression = mathExpressions[index];
         if (!expression) return '';
-        const formula = expression.formula;
+        let formula = expression.formula;
         let pos = 0;
 
         function skipSpace() {
@@ -536,6 +546,25 @@
           return parseAtom();
         }
 
+        function readRawArgument() {
+          skipSpace();
+          if (formula[pos++] !== '{') throw new Error('Expected group');
+          const start = pos;
+          while (pos < formula.length && formula[pos] !== '}') pos++;
+          if (pos >= formula.length) throw new Error('Unclosed group');
+          const value = formula.slice(start, pos);
+          pos++;
+          return value;
+        }
+
+        function parseFragment(fragment) {
+          const oldFormula = formula, oldPos = pos;
+          formula = fragment; pos = 0;
+          const result = parseSequence();
+          formula = oldFormula; pos = oldPos;
+          return result;
+        }
+
         function parseAtom() {
           const ch = formula[pos++];
           if (ch === '{') return `<mrow>${parseSequence(true)}</mrow>`;
@@ -549,18 +578,92 @@
             } else {
               command = formula[pos++];
             }
-            const symbols = {
-              to: '<mo>&#x2192;</mo>', rightarrow: '<mo>&#x2192;</mo>',
-              longrightarrow: '<mo stretchy="true">&#x27F6;</mo>',
-              leftarrow: '<mo>&#x2190;</mo>', Rightarrow: '<mo>&#x21D2;</mo>',
-              infty: '<mi>&#x221E;</mi>', alpha: '<mi>&#x03B1;</mi>',
-              beta: '<mi>&#x03B2;</mi>', theta: '<mi>&#x03B8;</mi>',
-              cdot: '<mo>&#x22C5;</mo>', times: '<mo>&#xD7;</mo>',
-              pm: '<mo>&#xB1;</mo>', le: '<mo>&#x2264;</mo>',
-              ge: '<mo>&#x2265;</mo>', neq: '<mo>&#x2260;</mo>',
-              approx: '<mo>&#x2248;</mo>', '{': '<mo>{</mo>',
-              '}': '<mo>}</mo>', '%': '<mo>%</mo>', '$': '<mo>$</mo>'
+            const symbols = {};
+            const addSymbols = (tag, data, attrs = '') => {
+              for (const item of data.trim().split(/\s+/)) {
+                const [name, code] = item.split(':');
+                symbols[name] = `<${tag}${attrs}>&#x${code};</${tag}>`;
+              }
             };
+            addSymbols('mi', `
+              infty:221E alpha:03B1 beta:03B2 gamma:03B3 delta:03B4 epsilon:03F5 zeta:03B6 eta:03B7
+              theta:03B8 lambda:03BB mu:03BC nu:03BD
+              pi:03C0 rho:03C1 sigma:03C3 tau:03C4
+              varepsilon:03B5
+              Gamma:0393 Delta:0394
+             
+            `);
+            addSymbols('mo', `
+              to:2192 rightarrow:2192 leftarrow:2190 Rightarrow:21D2 dots:2026 cdot:22C5 times:00D7
+              pm:00B1 le:2264 ge:2265 neq:2260 approx:2248 {:007B }:007D %:0025 $:0024
+              leftrightarrow:2194 mapsto:21A6 uparrow:2191 downarrow:2193
+              
+              leq:2264 geq:2265 ll:226A gg:226B
+              equiv:2261 sim:223C in:2208 notin:2209
+              subset:2282 subseteq:2286 forall:2200 exists:2203
+              emptyset:2205 varnothing:2205 nabla:2207 partial:2202 perp:22A5
+              parallel:2225 mid:2223 mp:2213 div:00F7
+              cup:222A cap:2229
+              setminus:2216 land:2227 lor:2228 wedge:2227 vee:2228
+              
+              
+              
+            `);
+            addSymbols('mo', 'sum:2211 prod:220F int:222B iint:222C iiint:222D oint:222E bigcap:22C2 bigcup:22C3 bigvee:22C1 bigwedge:22C0 coprod:2210', ' largeop="true"');
+            symbols.longrightarrow = '<mo stretchy="true">&#x27F6;</mo>';
+            if (command === 'begin') {
+              const environment = readRawArgument();
+              const delimiters = { cases: ['&#x007B;', ''], matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], vmatrix: ['|', '|'], Bmatrix: ['&#x007B;', '&#x007D;'] };
+              if (!delimiters[environment]) throw new Error('Unsupported environment');
+              const marker = `\\end{${environment}}`, end = formula.indexOf(marker, pos);
+              if (end < 0) throw new Error('Unclosed environment');
+              const body = formula.slice(pos, end);
+              pos = end + marker.length;
+              const rows = body.split('\\\\').map(row => `<mtr>${row.split('&').map(cell => `<mtd>${parseFragment(cell)}</mtd>`).join('')}</mtr>`).join('');
+              const [left, right] = delimiters[environment];
+              const wrap = value => value ? `<mo stretchy="true">${value}</mo>` : '';
+              return `<mrow>${wrap(left)}<mtable columnalign="left">${rows}</mtable>${wrap(right)}</mrow>`;
+            }
+            if (command === 'mathcal') {
+              const special = { B: 0x212C, E: 0x2130, F: 0x2131, H: 0x210B, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211B };
+              return `<mrow>${Array.from(readRawArgument()).map(char => {
+                const code = char.charCodeAt(0);
+                const mapped = special[char] || (code >= 65 && code <= 90 ? 0x1D49C + code - 65 : code);
+                return `<mi>${mapped === code ? escapeHtml(char) : `&#x${mapped.toString(16).toUpperCase()};`}</mi>`;
+              }).join('')}</mrow>`;
+            }
+            const accents = { hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', tilde: '~', widetilde: '~', dot: '˙', ddot: '¨', acute: '´', grave: '`', check: 'ˇ', breve: '˘' };
+            if (accents[command]) return `<mover accent="true">${readArgument()}<mo>${accents[command]}</mo></mover>`;
+            if (command === 'phantom') return `<mrow style="visibility:hidden">${parseFragment(readRawArgument())}</mrow>`;
+            if (command === 'text') return `<mtext style="white-space:pre">${escapeHtml(readRawArgument())}</mtext>`;
+            if (command === 'mathbb') {
+              const exceptions = { C: 0x2102, H: 0x210D, N: 0x2115, P: 0x2119, Q: 0x211A, R: 0x211D, Z: 0x2124 };
+              const value = readRawArgument();
+                return `<mrow>${Array.from(value).map(char => {
+                const code = char.charCodeAt(0);
+                let mapped = exceptions[char] || code;
+                if (!exceptions[char] && code >= 65 && code <= 90) mapped = 0x1D538 + code - 65;
+                else if (code >= 97 && code <= 122) mapped = 0x1D552 + code - 97;
+                else if (code >= 48 && code <= 57) mapped = 0x1D7D8 + code - 48;
+                const content = mapped === code ? escapeHtml(char) : `&#x${mapped.toString(16).toUpperCase()};`;
+                return /\s/.test(char) ? `<mtext>${content}</mtext>` : `<mi>${content}</mi>`;
+              }).join('')}</mrow>`;
+            }
+            if (command === 'sqrt') {
+              skipSpace();
+              let index = '';
+              if (formula[pos] === '[') {
+                const end = formula.indexOf(']', pos);
+                if (end < 0) throw new Error('Unclosed root index');
+                index = parseFragment(formula.slice(pos + 1, end)); pos = end + 1;
+              }
+              const base = readArgument();
+              return index ? `<mroot>${base}${index}</mroot>` : `<msqrt>${base}</msqrt>`;
+            }
+            if (command === 'operatorname') return `<mtext>${escapeHtml(readRawArgument())}</mtext>`;
+            if ('sin cos tan log ln exp min max sup inf lim det gcd'.split(' ').includes(command)) return `<mtext>${command}</mtext>`;
+            const styles = { mathbf: 'font-weight:bold', mathrm: 'font-style:normal', mathsf: 'font-family:sans-serif', mathtt: 'font-family:monospace' };
+            if (styles[command]) return `<mrow style="${styles[command]}">${readArgument()}</mrow>`;
             if (command === 'frac' || command === 'dfrac' || command === 'tfrac') {
               const numerator = readArgument();
               const denominator = readArgument();
@@ -587,7 +690,7 @@
             return `<mn>${number}</mn>`;
           }
           if (/[A-Za-z]/.test(ch)) return `<mi>${ch}</mi>`;
-          if ('+-=()[]|<>'.includes(ch)) return `<mo>${escapeHtml(ch)}</mo>`;
+          if ('+,-=()[]|<>/:'.includes(ch)) return `<mo>${escapeHtml(ch)}</mo>`;
           throw new Error('Unsupported symbol');
         }
 
@@ -631,6 +734,7 @@
 
       function formatInline(s) {
         s = escapeHtml(s);
+        s = s.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
         const escapedEmphasis = [];
         s = s.replace(/\\([*_])/g, (match, delimiter) => {
           escapedEmphasis.push(delimiter);
@@ -675,10 +779,27 @@
           paraLines = [];
         }
         if (listLines.length) {
-          const tag = listLines[0].type;
-          const items = listLines.map(l => `<li>${formatInline(l.text)}</li>`).join('');
-          const startAttr = tag === 'ol' && listLines[0].num && listLines[0].num !== '1' ? ` start="${listLines[0].num}"` : '';
-          out.push(`<${tag}${startAttr}>${items}</${tag}>`);
+          const renderList = (start, indent) => {
+            let html = '', i = start;
+            while (i < listLines.length && listLines[i].indent === indent) {
+              const type = listLines[i].type;
+              const startAttr = type === 'ol' && listLines[i].num !== '1' ? ` start="${listLines[i].num}"` : '';
+              html += `<${type}${startAttr}>`;
+              while (i < listLines.length && listLines[i].indent === indent && listLines[i].type === type) {
+                const item = listLines[i++];
+                let subs = '';
+                if (i < listLines.length && listLines[i].indent > indent) {
+                  const nested = renderList(i, listLines[i].indent);
+                  subs = nested.html;
+                  i = nested.next;
+                }
+                html += `<li>${formatInline(item.text)}${subs}</li>`;
+              }
+              html += `</${type}>`;
+            }
+            return { html, next: i };
+          };
+          out.push(renderList(0, listLines[0].indent).html);
           listLines = [];
         }
         if (tableLines.length) {
@@ -726,15 +847,15 @@
 
         const ulMatch = line.match(/^(\s*)([-*+])\s+(.*)$/);
         if (ulMatch) {
-          if (tableLines.length || paraLines.length || (listLines.length && listLines[0].type !== 'ul')) flushAll();
-          listLines.push({ type: 'ul', text: ulMatch[3] });
+          if (tableLines.length || paraLines.length) flushAll();
+          listLines.push({ type: 'ul', text: ulMatch[3], indent: ulMatch[1].length });
           continue;
         }
         
         const olMatch = line.match(/^(\s*)(\d+)\.\s+(.*)$/);
         if (olMatch) {
-          if (tableLines.length || paraLines.length || (listLines.length && listLines[0].type !== 'ol')) flushAll();
-          listLines.push({ type: 'ol', text: olMatch[3], num: olMatch[2] });
+          if (tableLines.length || paraLines.length) flushAll();
+          listLines.push({ type: 'ol', text: olMatch[3], num: olMatch[2], indent: olMatch[1].length });
           continue;
         }
 
@@ -763,6 +884,7 @@
         return `<div class="pre-wrapper"><div class="code-header">${langLabel}<button class="copy-block-btn" title="Copy code">Copy</button></div><pre><code${langCls}>${escCode}</code></pre></div>`;
       });
       finalHtml = finalHtml.replace(/\[\[MATHD(\d+)\]\]/g, (match, idx) => renderMath(idx));
+      finalHtml = finalHtml.replace(/\[\[MATHI(\d+)\]\]/g, (match, idx) => renderMath(idx));
 
       return finalHtml;
     }
@@ -814,8 +936,9 @@
       state.activeTab = tab;
       state.messages = state.chats[tab];
       streamIdx = null;
-      saveState(state);
+      const saved = saveState(state);
       renderView();
+      if (!saved) statusSpan.textContent = 'Storage full: changes not saved';
     }
 
     function renderModelSelect() {
