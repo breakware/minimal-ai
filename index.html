@@ -1,1813 +1,1794 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <meta http-equiv="Pragma" content="no-cache">
-  <meta http-equiv="Expires" content="0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
-  <title>Minimal AI</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 10l-10-5-10 5 10 5z'/%3E%3Cpath d='M6 12v5c3 3 9 3 12 0v-5'/%3E%3Cpath d='M22 10v7'/%3E%3C/svg%3E">
-  <style>
-    :root {
-      --bg: #ffffff;
-      --fg: #111111;
-      --muted: #6b7280;
-      --border: #e5e7eb;
-      --user-bubble: #dbeafe;
-      --ai-bubble: #f3f4f6;
-      --accent: #2563eb;
-      --accent-fg: #ffffff;
-      --error: #dc2626;
-      --radius: 12px;
-      --radius-sm: 8px;
-    }
-    * { box-sizing: border-box; }
-    html, body, #app { height: 100%; margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, sans-serif; color: var(--fg); background: var(--bg); }
-    #app { display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0 auto; }
-
-    /* Header */
-    #header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
-    #header h1 { font-size: 1.1rem; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
-    .spacer { flex: 1; }
-    #model-select { font-size: 0.9rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); max-width: 260px; }
-    .icon-btn { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--fg); width: 2rem; height: 2rem; flex: 0 0 auto; }
-    .icon-btn svg { width: 18px; height: 18px; display: block; }
-    .icon-btn:hover { background: var(--ai-bubble); }
-
-    /* Chat */
-    #chat-view { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
-    #chat-log { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
-    .msg { display: flex; flex-direction: column; max-width: 85%; word-wrap: break-word; }
-    .msg.user { align-self: flex-end; }
-    .msg.assistant { align-self: flex-start; }
-    .bubble { padding: 0.7rem 0.9rem; border-radius: var(--radius); line-height: 1.45; font-size: 0.95rem; border: 1px solid var(--border); position: relative; }
-    .msg.user .bubble { background: var(--user-bubble); border-color: #bfdbfe; border-bottom-right-radius: 4px; }
-    .msg.assistant .bubble { background: var(--ai-bubble); border-color: #e5e7eb; border-bottom-left-radius: 4px; }
-
-    .bubble-actions { position: absolute; bottom: 0.35rem; right: 0.35rem; opacity: 0; transition: opacity 0.15s; display: flex; gap: 0.25rem; }
-    .bubble:hover .bubble-actions { opacity: 1; }
-    .action-btn { padding: 0.15rem 0.35rem; font-size: 0.75rem; cursor: pointer; border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius-sm); color: var(--fg); display: flex; align-items: center; justify-content: center; gap: 0.2rem; }
-    .action-btn:hover { background: #e5e7eb; }
-
-    .meta { font-size: 0.75rem; color: var(--muted); margin: 0.25rem 0.5rem; }
-    .msg.user .meta { text-align: right; }
-
-    /* Markdown content */
-    .bubble-content { overflow-wrap: anywhere; }
-    .bubble-content .math-display { max-width: 100%; overflow-x: auto; text-align: center; }
-    .bubble-content math[display="block"] { min-width: max-content; margin: 0.5rem auto; }
-    .bubble-content .math-fallback { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; white-space: pre-wrap; }
-    .bubble-content p, .bubble-content .md-p { margin: 0 0 0.5em 0; }
-    .bubble-content p:last-child, .bubble-content .md-p:last-child { margin-bottom: 0; }
-    .bubble-content ul, .bubble-content ol { margin: 0 0 0.5em 0; padding-left: 1.25rem; }
-    .bubble-content li { margin-bottom: 0.2em; }
-    .bubble-content blockquote { margin: 0 0 0.5em 0; padding-left: 0.75rem; border-left: 3px solid var(--border); color: var(--muted); }
-    .bubble-content table { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; font-size: 0.9rem; }
-    .bubble-content th, .bubble-content td { border: 1px solid var(--border); padding: 0.35rem 0.5rem; text-align: left; }
-    .bubble-content th { background: var(--ai-bubble); }
-    .bubble-content h1, .bubble-content h2, .bubble-content h3, .bubble-content h4, .bubble-content h5, .bubble-content h6 { margin: 0.5rem 0 0.25rem; font-size: 1rem; font-weight: 600; }
-    .bubble-content hr { border: none; border-top: 1px solid var(--border); margin: 0.5rem 0; }
-
-    .pre-wrapper { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin: 0.5rem 0; }
-    .code-header { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.6rem; background: var(--ai-bubble); border-bottom: 1px solid var(--border); font-size: 0.85rem; }
-    .copy-block-btn { padding: 0.15rem 0.4rem; font-size: 0.75rem; cursor: pointer; border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius-sm); display:flex; align-items: center;}
-    pre { margin: 0; padding: 0.6rem; overflow-x: auto; background: var(--bg); }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 0.9em; }
-    pre code { background: transparent; padding: 0; border-radius: 0; font-size: 0.9rem; white-space: pre; }
-    :not(pre) > code { background: var(--ai-bubble); padding: 0.15em 0.3em; border-radius: 4px; }
-
-    /* Input */
-    #input-area { border-top: 1px solid var(--border); padding: 0.75rem 1rem 1rem; background: var(--bg); }
-    #mode-select { font-size: 0.9rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); width: auto; max-width: 100%; min-width: 0; }
-    #model-select { width: auto; max-width: 100%; min-width: 0; }
-    #param-box { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; }
-    .param-chip { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; }
-    .param-chip label { color: var(--muted); font-variant-numeric: tabular-nums; }
-    .param-chip input { width: 110px; padding: 0.3rem 0.45rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.9rem; background: var(--bg); }
-    .mode-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--muted); cursor: pointer; user-select: none; }
-    .mode-toggle input { accent-color: var(--accent); }
-    #user-input { width: 100%; min-height: 3.2rem; max-height: 200px; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.95rem; line-height: 1.35; resize: vertical; font-family: inherit; }
-    #user-input:focus { outline: none; border-color: var(--accent); }
-    #send-row { display: flex; align-items: center; margin-top: 0.5rem; gap: 0.5rem; min-height: 2.35rem; padding: 0; }
-    #status { align-self: center; margin: 0; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .left-controls { display: flex; align-items: center; gap: 0.5rem; justify-content: flex-start; min-width: 0; flex: 0 0 auto; flex-wrap: wrap; }
-    .left-controls .btn { display: inline-flex; align-items: center; justify-content: flex-start; text-align: left; }
-    #bottom-controls { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; flex: 1 1 0; overflow: hidden; }
-    .right-controls { display: flex; align-items: center; justify-content: flex-end; min-width: 0; flex: 0 0 auto; }
-    #send-btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 0.5rem 1rem; background: var(--accent); color: var(--accent-fg); border: none; border-radius: var(--radius-sm); font-size: 0.95rem; cursor: pointer; }
-    #model-select, #mode-select { width: auto; max-width: 100%; min-width: 0; }
-    #send-btn.stop { background: var(--error); }
-    #send-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-    @media (max-width: 640px) {
-      #send-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-      .left-controls { grid-column: 1; grid-row: 1; }
-      .right-controls { grid-column: 2; grid-row: 1; }
-      #bottom-controls { display: flex; flex-wrap: wrap; grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; overflow: visible; gap: 0.25rem; }
-      #model-select { flex: 10 1 0; width: auto; min-width: 3.5rem; }
-      #mode-select { flex: 3 1 0; min-width: 4rem; }
-      #param-box { flex: 4 1 2.5rem; flex-wrap: nowrap; justify-content: flex-start; gap: 0.15rem; }
-      #param-box:empty { display: none; }
-      .param-chip { flex: 1 1 0; min-width: 0; gap: 0.1rem; }
-      .param-chip label { white-space: nowrap; font-size: 0.65rem; }
-      .param-chip input { flex: 1 1 2rem; width: 2rem; min-width: 1rem; padding: 0.15rem; }
-      #bottom-controls > .mode-toggle { flex: 0 0 auto; white-space: nowrap; gap: 0.2rem; font-size: 0.75rem; }
-      #settings-btn { flex: 0 0 auto; }
-    }
-
-    .sources { margin: 0.25rem 0.5rem; display: grid; gap: 0.4rem; }
-    .source-card { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); overflow: hidden; }
-    .source-card summary { cursor: pointer; padding: 0.45rem 0.55rem; font-size: 0.85rem; color: var(--fg); }
-    .source-card[open] summary { border-bottom: 1px solid var(--border); }
-    .source-body { padding: 0.5rem 0.6rem; font-size: 0.85rem; line-height: 1.4; }
-    .source-body a { display: block; color: var(--accent); overflow-wrap: anywhere; margin-bottom: 0.35rem; }
-    .source-snippet { color: var(--muted); white-space: pre-wrap; }
-
-    /* Settings */
-    .hidden { display: none !important; }
-    #settings-view { flex: 1; overflow-y: auto; padding: 1rem; }
-    #settings-view h2 { margin-top: 0; font-size: 1.25rem; }
-    .field { margin-bottom: 1rem; }
-    .field > label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.3rem; color: var(--muted); }
-    .field input[type="text"],
-    .field input[type="password"],
-    .field input[type="number"],
-    .field input[type="url"],
-    .field textarea { width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.95rem; font-family: inherit; background: var(--bg); }
-    .field textarea { min-height: 4rem; resize: vertical; }
-    .hint { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
-    .settings-actions { position: sticky; bottom: 0; background: var(--bg); padding: 0.5rem 0; border-top: 1px solid var(--border); display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
-    .btn { padding: 0.5rem 1rem; border: 1px solid var(--border); background: var(--ai-bubble); border-radius: var(--radius-sm); cursor: pointer; font-size: 0.95rem; }
-    .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
-    .btn.danger { background: transparent; color: var(--error); border-color: transparent; }
-    .btn.danger:hover { background: #fef2f2; border-color: #fee2e2; }
-    .chat-tabs { display: flex; gap: 0.25rem; flex: 0 0 auto; }
-    .chat-tab { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--ai-bubble); color: var(--fg); cursor: pointer; font-size: 0.85rem; font-weight: 600; }
-    .chat-tab:hover { border-color: var(--accent); }
-    .chat-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-    .template-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
-    .template-row input { padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.95rem; background: var(--bg); }
-    .template-row .tpl-name { flex: 0 0 160px; }
-    .template-row .tpl-body { flex: 1 1 auto; min-width: 0; }
-    .template-row .remove-tpl { flex: 0 0 auto; padding: 0.4rem 0.6rem; font-size: 0.85rem; }
-    #add-template-btn { margin-top: 0.25rem; }
-  </style>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+	<meta http-equiv="Pragma" content="no-cache">
+	<meta http-equiv="Expires" content="0">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+	<title>Minimal AI</title>
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 10l-10-5-10 5 10 5z'/%3E%3Cpath d='M6 12v5c3 3 9 3 12 0v-5'/%3E%3Cpath d='M22 10v7'/%3E%3C/svg%3E">
+	<style>
+:root { --fg: #111111; --accent-fg: #ffffff; --error: #dc2626; --bg:#f3f5f8; --ai-bubble:#fff; --user-bubble:#e7efff; --border:#dde3ec; --muted:#64748b; --accent:#4f46e5; --radius:14px; --radius-sm:9px; --shadow:0 4px 16px rgba(15,23,42,.06); --code-head:#f1f5f9; color-scheme:light }
+* { box-sizing: border-box }
+html, body, #app { height: 100%; margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, sans-serif; color: var(--fg); background: var(--bg) }
+#app { display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0 auto }
+#header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border) }
+#header h1 { font-size: 1.1rem; margin: 0; font-weight: 600; letter-spacing: -0.01em }
+.spacer { flex: 1 }
+#model-select { font-size: 0.9rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border); background:var(--ai-bubble); border-radius:10px; width: auto; max-width: 100%; min-width: 0 }
+.icon-btn { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--fg); width: 2rem; height: 2rem; flex: 0 0 auto }
+.icon-btn svg { width: 18px; height: 18px; display: block }
+.icon-btn:hover { background:#e9eefe; border-color:#c7d2fe }
+#chat-view { display: flex; flex-direction: column; flex: 1; overflow: hidden }
+#chat-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; padding:1.1rem clamp(.75rem,2vw,2rem); gap:.85rem }
+.msg { display: flex; flex-direction: column; max-width: 85%; word-wrap: break-word }
+.msg.user { align-self: flex-end }
+.msg.assistant { align-self: flex-start }
+.bubble { border-radius: var(--radius); font-size: 0.95rem; border: 1px solid var(--border); position: relative; padding:.8rem 1rem; line-height:1.5; box-shadow:0 1px 2px rgba(15,23,42,.05) }
+.msg.user .bubble { background: var(--user-bubble); border-bottom-right-radius: 4px; border-color:#cbd8fa }
+.msg.assistant .bubble { background: var(--ai-bubble); border-color: #e5e7eb; border-bottom-left-radius: 4px }
+.bubble-actions { position: absolute; bottom: 0.35rem; right: 0.35rem; opacity: 0; transition: opacity 0.15s; display: flex; gap: 0.25rem }
+.bubble:hover .bubble-actions { opacity: 1 }
+.action-btn { padding: 0.15rem 0.35rem; font-size: 0.75rem; cursor: pointer; border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius-sm); color: var(--fg); display: flex; align-items: center; justify-content: center; gap: 0.2rem }
+.action-btn:hover { background:#e9eefe; border-color:#c7d2fe }
+.meta { font-size: 0.75rem; color: var(--muted); margin: 0.25rem 0.5rem }
+.msg.user .meta { text-align: right }
+.bubble-content { overflow-wrap: anywhere }
+.bubble-content .math-display { max-width: 100%; overflow-x: auto; text-align: center }
+.bubble-content math[display="block"] { min-width: max-content; margin: 0.5rem auto }
+.bubble-content .math-fallback { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; white-space: pre-wrap }
+.bubble-content p, .bubble-content .md-p { margin: 0 0 0.5em 0 }
+.bubble-content p:last-child, .bubble-content .md-p:last-child { margin-bottom: 0 }
+.bubble-content ul, .bubble-content ol { margin: 0 0 0.5em 0; padding-left: 1.25rem }
+.bubble-content li { margin-bottom: 0.2em }
+.bubble-content blockquote { margin: 0 0 0.5em 0; padding-left: 0.75rem; border-left: 3px solid var(--border); color: var(--muted); border-left-color:var(--accent); background:rgba(79,70,229,.06) }
+.bubble-content table { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; font-size: 0.9rem }
+.bubble-content th, .bubble-content td { border: 1px solid var(--border); padding: 0.35rem 0.5rem; text-align: left }
+.bubble-content th { background: var(--ai-bubble) }
+.bubble-content h1, .bubble-content h2, .bubble-content h3, .bubble-content h4, .bubble-content h5, .bubble-content h6 { margin: 0.5rem 0 0.25rem; font-size: 1rem; font-weight: 600 }
+.bubble-content hr { border: none; border-top: 1px solid var(--border); margin: 0.5rem 0 }
+.pre-wrapper { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin: 0.5rem 0; background:var(--ai-bubble); border-color:var(--border) }
+.code-header { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border); background:var(--code-head); color:var(--fg); border-color:var(--border); font-size:.8rem }
+.copy-block-btn { padding: 0.15rem 0.4rem; font-size: 0.75rem; cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-sm); display:flex; align-items: center; background:var(--ai-bubble); color:var(--fg); border-color:var(--border) }
+pre { margin: 0; padding: 0.6rem; overflow-x: auto; background:var(--ai-bubble); color:var(--fg) }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 0.9em }
+pre code { padding: 0; border-radius: 0; font-size: 0.9rem; white-space: pre; background:var(--ai-bubble); color:var(--fg) }
+:not(pre) > code { background: var(--ai-bubble); padding: 0.15em 0.3em; border-radius: 4px }
+#input-area { border-top: 1px solid var(--border); background: var(--bg); padding:.8rem clamp(.75rem,2vw,2rem) .9rem; box-shadow:0 -3px 12px rgba(15,23,42,.04) }
+#mode-select { font-size: 0.9rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border); background:var(--ai-bubble); border-radius:10px; width: auto; max-width: 100%; min-width: 0 }
+#param-box { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; flex: 0 1 auto; min-width: 0 }
+.param-chip { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem }
+.param-chip label { color: var(--muted); font-variant-numeric: tabular-nums }
+.param-chip input { width: 110px; padding: 0.3rem 0.45rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.9rem; background: var(--bg) }
+.mode-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--muted); cursor: pointer; user-select: none }
+.mode-toggle input { accent-color: var(--accent) }
+#user-input { width: 100%; min-height: 3.2rem; max-height: 200px; border: 1px solid var(--border); font-size: 0.95rem; line-height: 1.35; resize: vertical; font-family: inherit; background:var(--ai-bubble); border-radius:10px; padding:.7rem .85rem }
+#user-input:focus { outline: none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(79,70,229,.14) }
+#send-row { display: flex; align-items: center; margin-top: 0.5rem; gap: 0.5rem; min-height: 2.35rem; padding: 0 }
+#status { align-self: center; margin: 0; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.left-controls { display: flex; align-items: center; gap: 0.5rem; justify-content: flex-start; min-width: 0; flex: 0 0 auto; flex-wrap: wrap }
+.left-controls .btn { display: inline-flex; align-items: center; justify-content: flex-start; text-align: left }
+#bottom-controls { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; flex: 1 1 0; overflow: hidden }
+.right-controls { display: flex; align-items: center; justify-content: flex-end; min-width: 0; flex: 0 0 auto }
+#send-btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; background: var(--accent); color: var(--accent-fg); border: none; font-size: 0.95rem; cursor: pointer; transition:filter .12s; padding:.5rem 1.15rem; border-radius:999px; font-weight:600; box-shadow:0 3px 10px rgba(79,70,229,.2) }
+#send-btn.stop { background: var(--error) }
+#send-btn:disabled { opacity: 0.6; cursor: not-allowed }
+@media (max-width: 640px) {
+	#send-row { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+	.left-controls { grid-column: 1; grid-row: 1 }
+	.right-controls { grid-column: 2; grid-row: 1 }
+	#bottom-controls { display: flex; flex-wrap: wrap; grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; overflow: visible; gap: 0.25rem }
+	#model-select { flex: 10 1 0; width: auto; min-width: 3.5rem }
+	#mode-select { flex: 3 1 0; min-width: 4rem }
+	#param-box { flex: 4 1 2.5rem; flex-wrap: nowrap; justify-content: flex-start; gap: 0.15rem }
+	#param-box:empty { display: none }
+	.param-chip { flex: 1 1 0; min-width: 0; gap: 0.1rem }
+	.param-chip label { white-space: nowrap; font-size: 0.65rem }
+	.param-chip input { flex: 1 1 2rem; width: 2rem; min-width: 1rem; padding: 0.15rem }
+	#bottom-controls > .mode-toggle { flex: 0 0 auto; white-space: nowrap; gap: 0.2rem; font-size: 0.75rem }
+	#settings-btn { flex: 0 0 auto }}
+.sources { margin: 0.25rem 0.5rem; display: grid; gap: 0.4rem }
+.source-card { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); overflow: hidden }
+.source-card summary { cursor: pointer; padding: 0.45rem 0.55rem; font-size: 0.85rem; color: var(--fg) }
+.source-card[open] summary { border-bottom: 1px solid var(--border) }
+.source-body { padding: 0.5rem 0.6rem; font-size: 0.85rem; line-height: 1.4 }
+.source-body a { display: block; color: var(--accent); overflow-wrap: anywhere; margin-bottom: 0.35rem }
+.source-snippet { color: var(--muted); white-space: pre-wrap }
+.hidden { display: none !important }
+#settings-view { flex: 1; overflow-y: auto; padding: 1rem }
+#settings-view h2 { margin-top: 0; font-size: 1.25rem }
+.field { margin-bottom: 1rem }
+.field > label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.3rem; color: var(--muted) }
+.field input[type="text"],
+		.field input[type="password"],
+		.field input[type="number"],
+		.field input[type="url"],
+		.field textarea { width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.95rem; font-family: inherit; background: var(--bg) }
+.field textarea { min-height: 4rem; resize: vertical }
+.hint { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem }
+.settings-actions { position: sticky; bottom: 0; background: var(--bg); padding: 0.5rem 0; border-top: 1px solid var(--border); display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem }
+.btn { padding: 0.5rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; font-size: 0.95rem; transition:filter .12s; background:var(--ai-bubble) }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; box-shadow:0 3px 10px rgba(79,70,229,.18) }
+.btn.danger { background: transparent; color: var(--error); border-color: transparent }
+.btn.danger:hover { background: #fef2f2; border-color: #fee2e2 }
+.chat-tabs { display: flex; gap: 0.25rem; flex: 0 0 auto }
+.chat-tab { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--border); color: var(--fg); cursor: pointer; font-size: 0.85rem; font-weight: 600; transition:filter .12s; background:var(--ai-bubble); border-radius:999px }
+.chat-tab:hover { border-color: var(--accent) }
+.chat-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg) }
+.template-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem }
+.template-row input { padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.95rem; background: var(--bg) }
+.template-row .tpl-name { flex: 0 0 160px }
+.template-row .tpl-body { flex: 1 1 auto; min-width: 0 }
+.template-row .remove-tpl { flex: 0 0 auto; padding: 0.4rem 0.6rem; font-size: 0.85rem }
+#add-template-btn { margin-top: 0.25rem }
+.bubble:hover { box-shadow:var(--shadow) }
+#send-btn:hover { filter:brightness(1.08) }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+:not(pre)>code { background:rgba(100,116,139,.12); border-radius:4px }
+a { color:var(--accent) }
+@media (prefers-color-scheme:dark){:root{--bg:#0f131a;--ai-bubble:#171c25;--user-bubble:#21304f;--fg:#e5e7eb;--border:#2a3342;--muted:#94a3b8;--accent:#818cf8;--code-head:#202734;--shadow:0 4px 16px rgba(0,0,0,.25);color-scheme:dark}.msg.user .bubble{border-color:#354b7d}.icon-btn:hover,.action-btn:hover{background:#252d3d;border-color:#475569}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
-  <div id="app">
-    <header id="header" class="hidden"></header>
-
-    <main id="chat-view">
-      <div id="chat-log"></div>
-        <div id="input-area">
-        <textarea id="user-input" placeholder="Type a message..." rows="1"></textarea>
-        <div id="send-row">
-          <div class="left-controls">
-            <button type="button" id="clear-chat-btn" class="btn danger">Clear chat</button>
-            <button type="button" id="export-chat-btn" class="btn" title="Export as Markdown (Shift+click for plain text)">Export</button>
-            <div id="chat-tabs" class="chat-tabs" role="tablist" aria-label="Chat histories">
-              <button type="button" class="chat-tab" data-tab="1" role="tab">1</button>
-              <button type="button" class="chat-tab" data-tab="2" role="tab">2</button>
-              <button type="button" class="chat-tab" data-tab="3" role="tab">3</button>
-              <button type="button" class="chat-tab" data-tab="4" role="tab">4</button>
-            </div>
-            <span id="status" class="hint"></span>
-          </div>
-          <div id="bottom-controls" class="bottom-controls">
-            <select id="model-select" title="Model" aria-label="Model"></select>
-            <select id="mode-select" title="Mode" aria-label="Mode"></select>
-            <div id="param-box"></div>
-            <label class="mode-toggle" title="Enable web fetch and search"><input id="web-search-toggle" type="checkbox"> Web</label>
-            <button type="button" id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-            </button>
-          </div>
-          <div class="right-controls">
-            <button type="button" id="send-btn">Send</button>
-          </div>
-        </div>
-      </div>
-    </main>
-
-    <main id="settings-view" class="hidden">
-      <h2>Settings</h2>
-
-      <div class="field">
-        <label for="s-api-base">Provider API Base URL</label>
-        <input id="s-api-base" type="url" value="https://openrouter.ai/api/v1">
-      </div>
-
-      <div class="field">
-        <label for="s-api-key">API Key</label>
-        <input id="s-api-key" type="password" placeholder="sk-..." autocomplete="off">
-      </div>
-
-      <div class="field">
-        <label for="s-models">Models (one per line)</label>
-        <textarea id="s-models" rows="4"></textarea>
-      </div>
-
-      <div class="field">
-        <label for="s-system">System Prompt</label>
-        <textarea id="s-system" rows="3" placeholder="Optional system instruction..."></textarea>
-      </div>
-
-      <div class="field">
-        <label for="s-context">Last messages to send (context window)</label>
-        <input id="s-context" type="number" min="1" max="100" value="10">
-      </div>
-
-      <div class="field">
-        <label for="s-web-max-results">Web search max results per query</label>
-        <input id="s-web-max-results" type="number" min="1" max="25" value="5">
-        <div class="hint">Used by the OpenRouter web_search server tool. Higher values return more context per search and use more search credits/tokens.</div>
-      </div>
-
-      <div class="field">
-        <label for="s-web-max-uses">Web search max uses per request</label>
-        <input id="s-web-max-uses" type="number" min="1" max="30" value="10">
-        <div class="hint">Maximum number of searches the model may perform in one request. Increase this to let the model keep searching when it needs more context.</div>
-      </div>
-
-      <div class="field">
-        <label for="s-web-max-total-results">Web search max total results</label>
-        <input id="s-web-max-total-results" type="number" min="1" max="100" value="30">
-        <div class="hint">Maximum total results across all searches in one request. Useful as a cost/context cap for agentic search.</div>
-      </div>
-
-      <div class="field">
-        <label>Templates</label>
-        <div class="hint">Templates support <code>@input</code> and <code>@1</code>...<code>@9</code> references. <code>@input</code> is replaced by your message; numbered references are replaced by the extra fields shown next to the mode selector.</div>
-        <div id="templates-list"></div>
-        <button type="button" class="btn" id="add-template-btn">Add Template</button>
-      </div>
-
-      <div class="settings-actions">
-        <button type="button" class="btn" id="back-btn">Back</button>
-        <button type="button" class="btn primary" id="save-btn">Save Settings</button>
-      </div>
-    </main>
-  </div>
-
-  <script>
-    const STORAGE_KEY = 'miniai_state'; // Permanently locked string
-
-    const MANGLED_API_KEY = 'd159adf067d91a6d496ff9f3c0cf847927fb58136879ba710422eee8bd712c00-1v-ro-ks';
-
-    function unmangleApiKey(value) {
-      return value.split('').reverse().join('');
-    }
-
-    const DEFAULT_STATE = {
-      view: 'chat',
-      mode: 'chat',
-      model: 'openrouter/free',
-      messages: [],
-      activeTab: 1,
-      chats: { 1: [], 2: [], 3: [], 4: [] },
-      paramValues: { chat: {}, translation: { '1': 'English' } },
-      settings: {
-        apiBase: 'https://openrouter.ai/api/v1',
-        apiKey: unmangleApiKey(MANGLED_API_KEY),
-        models: [
-          'openrouter/free',
-          'deepseek/deepseek-v4-pro',
-          'tencent/hy3'
-        ],
-        systemPrompt: "You are a helpful AI chat buddy:\n- When diagnosing an issue DO NOT SPAM THE USER WITH SHEETS OF TEXT - just ask 1-2 simple commands the user should run and stop.\n- Be precise and concise, try not to repeat yourself.\n- Never guess! Search and verify!\n- Converse as if chatting instead of providing long expert advice.\n- Use Markdown for lists, tables, and styling.\n- Use ```code fences``` for all code blocks.",
-        contextLength: 10,
-        webSearch: {
-          enabled: false,
-          maxResults: 5,
-          maxUses: 10,
-          maxTotalResults: 30
-        },
-        templates: [
-          { id: 'chat', name: 'Chat', body: '@input' },
-          { id: 'translation', name: 'Translation', body: 'Translate to @1: @input' }
-        ]
-      }
-    };
-
-    function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
-
-    function loadState() {
-      try {
-        let raw = localStorage.getItem(STORAGE_KEY);
-        // Data rescue from older versions
-        if (!raw) raw = localStorage.getItem('miniai_state_v4');
-        if (!raw) raw = localStorage.getItem('miniai_state_v3');
-        if (!raw) raw = localStorage.getItem('miniai_state_v2');
-        
-        if (!raw) return migrate(deepClone(DEFAULT_STATE));
-        
-        const parsed = JSON.parse(raw);
-        const migrated = migrate(mergeDeep(deepClone(DEFAULT_STATE), parsed));
-        return migrated;
-      } catch (e) {
-        return migrate(deepClone(DEFAULT_STATE));
-      }
-    }
-
-    function mergeDeep(base, overlay) {
-      for (const k of Object.keys(overlay)) {
-        if (overlay[k] !== null && typeof overlay[k] === 'object' && !Array.isArray(overlay[k])) {
-          if (!base[k]) base[k] = {};
-          mergeDeep(base[k], overlay[k]);
-        } else {
-          base[k] = overlay[k];
-        }
-      }
-      return base;
-    }
-
-    function normalizeModelList(models) {
-      const list = Array.isArray(models) ? models : String(models || '').split('\n');
-      const out = [];
-      const seen = new Set();
-      for (const model of list) {
-        const clean = String(model || '').trim();
-        if (!clean || seen.has(clean)) continue;
-        out.push(clean);
-        seen.add(clean);
-      }
-      if (!out.length) out.push(DEFAULT_STATE.settings.model);
-      return out;
-    }
-
-    function normalizeSelectedModel(model, models) {
-      return models.includes(model) ? model : (models[0] || DEFAULT_STATE.settings.model);
-    }
-
-    function normalizeChatTab(tab) {
-      const num = Number(tab);
-      return Number.isInteger(num) && num >= 1 && num <= 4 ? num : 1;
-    }
-
-    function migrate(state) {
-      state.view = 'chat';
-      if (!Array.isArray(state.settings.templates) || !state.settings.templates.length) {
-        state.settings.templates = deepClone(DEFAULT_STATE.settings.templates);
-      }
-      if (!state.settings.templates.find(t => t.id === state.mode)) {
-        state.mode = state.settings.templates[0].id;
-      }
-      if (!state.settings.webSearch) {
-        state.settings.webSearch = deepClone(DEFAULT_STATE.settings.webSearch);
-      }
-      if (!state.settings.apiKey) {
-        state.settings.apiKey = DEFAULT_STATE.settings.apiKey;
-      }
-      if (!Array.isArray(state.settings.models) || !state.settings.models.length) {
-        state.settings.models = deepClone(DEFAULT_STATE.settings.models);
-      }
-      state.settings.models = normalizeModelList(state.settings.models);
-      state.model = normalizeSelectedModel(state.model, state.settings.models);
-      for (const t of state.settings.templates) {
-        if (!state.paramValues[t.id]) state.paramValues[t.id] = {};
-      }
-
-      if (!state.chats || typeof state.chats !== 'object') state.chats = {};
-      for (const tab of [1, 2, 3, 4]) {
-        if (!Array.isArray(state.chats[tab])) state.chats[tab] = [];
-      }
-      state.activeTab = normalizeChatTab(state.activeTab);
-      if (!state.chats[state.activeTab].length && Array.isArray(state.messages) && state.messages.length) {
-        state.chats[state.activeTab] = state.messages;
-      }
-      state.messages = state.chats[state.activeTab];
-      return state;
-    }
-
-    function saveState(s) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, messages: undefined })); return true; } catch (e) { return false; }
-    }
-
-    let state = loadState();
-    let abortCtrl = null;
-    let streamIdx = null;
-    let streamRunId = 0;
-    let runStreamedAny = false;
-    const modelInfoCache = new Map();
-    const webFlattenRequiredCache = new Map();
-
-    const chatView = document.getElementById('chat-view');
-    const settingsView = document.getElementById('settings-view');
-    const chatLog = document.getElementById('chat-log');
-    const modeSelect = document.getElementById('mode-select');
-    const webSearchToggle = document.getElementById('web-search-toggle');
-    const paramBox = document.getElementById('param-box');
-    const modelSelect = document.getElementById('model-select');
-    const userInput = document.getElementById('user-input');
-    const sendBtn = document.getElementById('send-btn');
-    const clearChatBtn = document.getElementById('clear-chat-btn');
-    const exportChatBtn = document.getElementById('export-chat-btn');
-    const chatTabs = document.getElementById('chat-tabs');
-    const statusSpan = document.getElementById('status');
-    const settingsBtn = document.getElementById('settings-btn');
-    const backBtn = document.getElementById('back-btn');
-    const saveBtn = document.getElementById('save-btn');
-
-    const sApiBase = document.getElementById('s-api-base');
-    const sApiKey = document.getElementById('s-api-key');
-    const sModels = document.getElementById('s-models');
-    const sSystem = document.getElementById('s-system');
-    const sContext = document.getElementById('s-context');
-    const sWebMaxResults = document.getElementById('s-web-max-results');
-    const sWebMaxUses = document.getElementById('s-web-max-uses');
-    const sWebMaxTotalResults = document.getElementById('s-web-max-total-results');
-    const templatesList = document.getElementById('templates-list');
-    const addTemplateBtn = document.getElementById('add-template-btn');
-
-    // ----- Markdown Engine -----
-
-    function escapeHtml(str) {
-      return str.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    }
-
-    function escapeAttr(str) {
-      return String(str || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    }
-
-    function sanitizeUrl(url) {
-
-    function escapeAttr(str) {
-      return String(str || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    }
-      const trimmed = String(url || '').trim();
-      if (!trimmed) return null;
-      const lower = trimmed.toLowerCase();
-      if (/^(javascript|data|vbscript|file):/.test(lower)) return null;
-      return trimmed.replace(/"/g, '&quot;');
-    }
-
-    function renderTable(tLines, formatInline) {
-      function parseRow(line) {
-        let out = '';
-        let inBracket = 0, inParen = 0;
-        for (let i = 0; i < line.length; i++) {
-          let c = line[i];
-          if (c === '[') inBracket++;
-          else if (c === ']') inBracket = Math.max(0, inBracket - 1);
-          else if (c === '(') inParen++;
-          else if (c === ')') inParen = Math.max(0, inParen - 1);
-          if (c === '|' && (inBracket > 0 || inParen > 0)) out += '[[PIPE]]';
-          else out += c;
-        }
-        let cells = out.split('|');
-        if (cells.length && cells[0].trim() === '') cells.shift();
-        if (cells.length && cells[cells.length - 1].trim() === '') cells.pop();
-        return cells.map(c => c.trim().replace(/\[\[PIPE\]\]/g, '|'));
-      }
-
-      let headers = parseRow(tLines[0]);
-      let body = [];
-      let align = [];
-      if (tLines.length > 1) {
-        const sep = parseRow(tLines[1]);
-        if (sep.every(c => /^:?-+:?$/.test(c))) {
-          align = sep.map(c => {
-            let l = c.startsWith(':'), r = c.endsWith(':');
-            return (l && r) ? 'center' : (r ? 'right' : 'left');
-          });
-          for (let i = 2; i < tLines.length; i++) body.push(parseRow(tLines[i]));
-        } else {
-          for (let i = 1; i < tLines.length; i++) body.push(parseRow(tLines[i]));
-        }
-      }
-      
-      let tHtml = '<table><thead><tr>';
-      for (let c = 0; c < headers.length; c++) {
-        let st = align[c] ? ` style="text-align:${align[c]}"` : '';
-        tHtml += `<th${st}>${formatInline(headers[c])}</th>`;
-      }
-      tHtml += '</tr></thead><tbody>';
-      for (let row of body) {
-        tHtml += '<tr>';
-        for (let c = 0; c < row.length; c++) {
-          let st = align[c] ? ` style="text-align:${align[c]}"` : '';
-          tHtml += `<td${st}>${formatInline(row[c] || '')}</td>`;
-        }
-        tHtml += '</tr>';
-      }
-      tHtml += '</tbody></table>';
-      return tHtml;
-    }
-
-    function markdownToHTML(rawText) {
-      let text = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      const codeBlocks = [];
-      const inlineCodes = [];
-      const mathExpressions = [];
-
-      text = text.replace(/(^|\n)[ \t]*```(.*)\n([\s\S]*?)\n[ \t]*```/g, (match, prefix, lang, code) => {
-        codeBlocks.push({ lang: lang.trim(), code: code });
-        return `${prefix}\n[[BLK${codeBlocks.length - 1}]]\n`;
-      });
-
-      text = text.replace(/`([^`\n]+)`/g, (match, code) => {
-        inlineCodes.push(code);
-        return `\x00INLC${inlineCodes.length - 1}\x00`;
-      });
-
-      text = text.replace(/(^|\n)[ \t]*\$\$([\s\S]*?)\$\$[ \t]*(?=\n|$)/g, (match, prefix, formula) => {
-        mathExpressions.push({ formula: formula.trim(), display: true });
-        return `${prefix}[[MATHD${mathExpressions.length - 1}]]`;
-      });
-
-      text = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, formula) => {
-        mathExpressions.push({ formula: formula.trim(), display: false });
-        return `[[MATHI${mathExpressions.length - 1}]]`;
-      });
-
-      text = text.replace(/(^|[^$])\$([^\s$]+)\$(?!\$)/g, (match, prefix, formula) => {
-        mathExpressions.push({ formula, display: false });
-        return `${prefix}[[MATHI${mathExpressions.length - 1}]]`;
-      });
-
-      function renderMath(index) {
-        const expression = mathExpressions[index];
-        if (!expression) return '';
-        let formula = expression.formula;
-        let pos = 0;
-
-        function skipSpace() {
-          while (/\s/.test(formula[pos] || '') && pos < formula.length) pos++;
-        }
-
-        function readArgument() {
-          skipSpace();
-          if (formula[pos] === '{') {
-            pos++;
-            return `<mrow>${parseSequence(true)}</mrow>`;
-          }
-          return parseAtom();
-        }
-
-        function readRawArgument() {
-          skipSpace();
-          if (formula[pos++] !== '{') throw new Error('Expected group');
-          const start = pos;
-          while (pos < formula.length && formula[pos] !== '}') pos++;
-          if (pos >= formula.length) throw new Error('Unclosed group');
-          const value = formula.slice(start, pos);
-          pos++;
-          return value;
-        }
-
-        function parseFragment(fragment) {
-          const oldFormula = formula, oldPos = pos;
-          formula = fragment; pos = 0;
-          const result = parseSequence();
-          formula = oldFormula; pos = oldPos;
-          return result;
-        }
-
-        function parseAtom() {
-          const ch = formula[pos++];
-          if (ch === '{') return `<mrow>${parseSequence(true)}</mrow>`;
-          if (ch === '\\') {
-            if (pos >= formula.length) throw new Error('Incomplete command');
-            let command;
-            if (/[A-Za-z]/.test(formula[pos])) {
-              const start = pos;
-              while (/[A-Za-z]/.test(formula[pos] || '')) pos++;
-              command = formula.slice(start, pos);
-            } else {
-              command = formula[pos++];
-            }
-            const symbols = {};
-            const addSymbols = (tag, data, attrs = '') => {
-              for (const item of data.trim().split(/\s+/)) {
-                const [name, code] = item.split(':');
-                symbols[name] = `<${tag}${attrs}>&#x${code};</${tag}>`;
-              }
-            };
-            addSymbols('mi', `
-              infty:221E alpha:03B1 beta:03B2 gamma:03B3 delta:03B4 epsilon:03F5 zeta:03B6 eta:03B7
-              theta:03B8 lambda:03BB mu:03BC nu:03BD
-              pi:03C0 rho:03C1 sigma:03C3 tau:03C4
-              varepsilon:03B5
-              Gamma:0393 Delta:0394
-             
-            `);
-            addSymbols('mo', `
-              to:2192 rightarrow:2192 leftarrow:2190 Rightarrow:21D2 dots:2026 cdot:22C5 times:00D7
-              pm:00B1 le:2264 ge:2265 neq:2260 approx:2248 {:007B }:007D %:0025 $:0024
-              leftrightarrow:2194 mapsto:21A6 uparrow:2191 downarrow:2193
-              
-              leq:2264 geq:2265 ll:226A gg:226B
-              equiv:2261 sim:223C in:2208 notin:2209
-              subset:2282 subseteq:2286 forall:2200 exists:2203
-              emptyset:2205 varnothing:2205 nabla:2207 partial:2202 perp:22A5
-              parallel:2225 mid:2223 mp:2213 div:00F7
-              cup:222A cap:2229
-              setminus:2216 land:2227 lor:2228 wedge:2227 vee:2228
-              
-              
-              
-            `);
-            addSymbols('mo', 'sum:2211 prod:220F int:222B iint:222C iiint:222D oint:222E bigcap:22C2 bigcup:22C3 bigvee:22C1 bigwedge:22C0 coprod:2210', ' largeop="true"');
-            symbols.longrightarrow = '<mo stretchy="true">&#x27F6;</mo>';
-            if (command === 'begin') {
-              const environment = readRawArgument();
-              const delimiters = { cases: ['&#x007B;', ''], matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], vmatrix: ['|', '|'], Bmatrix: ['&#x007B;', '&#x007D;'] };
-              if (!delimiters[environment]) throw new Error('Unsupported environment');
-              const marker = `\\end{${environment}}`, end = formula.indexOf(marker, pos);
-              if (end < 0) throw new Error('Unclosed environment');
-              const body = formula.slice(pos, end);
-              pos = end + marker.length;
-              const rows = body.split('\\\\').map(row => `<mtr>${row.split('&').map(cell => `<mtd>${parseFragment(cell)}</mtd>`).join('')}</mtr>`).join('');
-              const [left, right] = delimiters[environment];
-              const wrap = value => value ? `<mo stretchy="true">${value}</mo>` : '';
-              return `<mrow>${wrap(left)}<mtable columnalign="left">${rows}</mtable>${wrap(right)}</mrow>`;
-            }
-            if (command === 'mathcal') {
-              const special = { B: 0x212C, E: 0x2130, F: 0x2131, H: 0x210B, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211B };
-              return `<mrow>${Array.from(readRawArgument()).map(char => {
-                const code = char.charCodeAt(0);
-                const mapped = special[char] || (code >= 65 && code <= 90 ? 0x1D49C + code - 65 : code);
-                return `<mi>${mapped === code ? escapeHtml(char) : `&#x${mapped.toString(16).toUpperCase()};`}</mi>`;
-              }).join('')}</mrow>`;
-            }
-            const accents = { hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', tilde: '~', widetilde: '~', dot: '˙', ddot: '¨', acute: '´', grave: '`', check: 'ˇ', breve: '˘' };
-            if (accents[command]) return `<mover accent="true">${readArgument()}<mo>${accents[command]}</mo></mover>`;
-            if (command === 'phantom') return `<mrow style="visibility:hidden">${parseFragment(readRawArgument())}</mrow>`;
-            if (command === 'text') return `<mtext style="white-space:pre">${escapeHtml(readRawArgument())}</mtext>`;
-            if (command === 'mathbb') {
-              const exceptions = { C: 0x2102, H: 0x210D, N: 0x2115, P: 0x2119, Q: 0x211A, R: 0x211D, Z: 0x2124 };
-              const value = readRawArgument();
-                return `<mrow>${Array.from(value).map(char => {
-                const code = char.charCodeAt(0);
-                let mapped = exceptions[char] || code;
-                if (!exceptions[char] && code >= 65 && code <= 90) mapped = 0x1D538 + code - 65;
-                else if (code >= 97 && code <= 122) mapped = 0x1D552 + code - 97;
-                else if (code >= 48 && code <= 57) mapped = 0x1D7D8 + code - 48;
-                const content = mapped === code ? escapeHtml(char) : `&#x${mapped.toString(16).toUpperCase()};`;
-                return /\s/.test(char) ? `<mtext>${content}</mtext>` : `<mi>${content}</mi>`;
-              }).join('')}</mrow>`;
-            }
-            if (command === 'sqrt') {
-              skipSpace();
-              let index = '';
-              if (formula[pos] === '[') {
-                const end = formula.indexOf(']', pos);
-                if (end < 0) throw new Error('Unclosed root index');
-                index = parseFragment(formula.slice(pos + 1, end)); pos = end + 1;
-              }
-              const base = readArgument();
-              return index ? `<mroot>${base}${index}</mroot>` : `<msqrt>${base}</msqrt>`;
-            }
-            if (command === 'operatorname') return `<mtext>${escapeHtml(readRawArgument())}</mtext>`;
-            if ('sin cos tan log ln exp min max sup inf lim det gcd'.split(' ').includes(command)) return `<mtext>${command}</mtext>`;
-            const styles = { mathbf: 'font-weight:bold', mathrm: 'font-style:normal', mathsf: 'font-family:sans-serif', mathtt: 'font-family:monospace' };
-            if (styles[command]) return `<mrow style="${styles[command]}">${readArgument()}</mrow>`;
-            if (command === 'frac' || command === 'dfrac' || command === 'tfrac') {
-              const numerator = readArgument();
-              const denominator = readArgument();
-              return `<mfrac>${numerator}${denominator}</mfrac>`;
-            }
-            if (command === 'xrightarrow') {
-              const label = readArgument();
-              return `<mover accent="true"><mo stretchy="true">&#x27F6;</mo>${label}</mover>`;
-            }
-            if (command === 'quad') return '<mspace width="1em"/>';
-            if (command === 'qquad') return '<mspace width="2em"/>';
-            if (command === ',') return '<mspace width="0.167em"/>';
-            if (command === ':') return '<mspace width="0.222em"/>';
-            if (command === ';') return '<mspace width="0.278em"/>';
-            if (command === '!') return '<mspace width="-0.167em"/>';
-            if (command === ' ' || command === '\\') return '<mspace width="0.333em"/>';
-            if (command === 'left' || command === 'right' || command === 'displaystyle') return '';
-            if (symbols[command]) return symbols[command];
-            throw new Error('Unsupported command');
-          }
-          if (/[0-9]/.test(ch)) {
-            let number = ch;
-            while (/[0-9.]/.test(formula[pos] || '')) number += formula[pos++];
-            return `<mn>${number}</mn>`;
-          }
-          if (/[A-Za-z]/.test(ch)) return `<mi>${ch}</mi>`;
-          if ('+,-=()[]|<>/:'.includes(ch)) return `<mo>${escapeHtml(ch)}</mo>`;
-          throw new Error('Unsupported symbol');
-        }
-
-        function parseSequence(stopAtBrace = false) {
-          const items = [];
-          while (pos < formula.length) {
-            skipSpace();
-            if (pos >= formula.length) break;
-            if (formula[pos] === '}') {
-              if (!stopAtBrace) throw new Error('Unexpected closing brace');
-              pos++;
-              return items.join('');
-            }
-            let base = parseAtom();
-            let sub = null, sup = null;
-            while (formula[pos] === '_' || formula[pos] === '^') {
-              const script = formula[pos++];
-              if (script === '_' ? sub !== null : sup !== null) throw new Error('Duplicate script');
-              const value = readArgument();
-              if (script === '_') sub = value;
-              else sup = value;
-            }
-            if (sub !== null && sup !== null) base = `<msubsup>${base}${sub}${sup}</msubsup>`;
-            else if (sub !== null) base = `<msub>${base}${sub}</msub>`;
-            else if (sup !== null) base = `<msup>${base}${sup}</msup>`;
-            items.push(base);
-          }
-          if (stopAtBrace) throw new Error('Unclosed group');
-          return items.join('');
-        }
-
-        try {
-          const body = parseSequence();
-          const display = expression.display ? ' display="block"' : '';
-          return `<math xmlns="http://www.w3.org/1998/Math/MathML"${display}><mrow>${body}</mrow></math>`;
-        } catch (e) {
-          const className = expression.display ? 'math-display' : 'math-inline';
-          return `<span class="math-fallback ${className}"><code>${escapeHtml(formula)}</code></span>`;
-        }
-      }
-
-      function formatInline(s) {
-        s = escapeHtml(s);
-        s = s.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
-        const escapedEmphasis = [];
-        s = s.replace(/\\([*_])/g, (match, delimiter) => {
-          escapedEmphasis.push(delimiter);
-          return `\x01EM${escapedEmphasis.length - 1}\x01`;
-        });
-        for (let round = 0; round < 8; round++) {
-            const beforeRound = s;
-            s = s.replace(/\*\*\*([^\*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>');
-            s = s.replace(/___([^_\n]+)___/g, '<strong><em>$1</em></strong>');
-            s = s.replace(/\*\*([^\*\n]+)\*\*/g, '<strong>$1</strong>');
-            s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
-          s = s.replace(/(^|[^\w*\\])\*(?=[^\s*])([^\*\n]*[^\s*])\*(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
-          s = s.replace(/(^|[^\w_\\])_(?=\w)([^_\n]*\w)_(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
-          if (s === beforeRound) break;
-        }
-        s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
-        s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+(?:\([^)]*\)[^)\s]*)*)\)/g, (match, text, href) => {
-          const safeHref = sanitizeUrl(href);
-          const inner = text.replace(/\x00INLC(\d+)\x00/g, (m, idx) => `<code>${escapeHtml(inlineCodes[idx] || '')}</code>`);
-          if (!safeHref) return `<span>${inner}</span>`;
-          return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
-        });
-        
-        s = s.replace(/\x00INLC(\d+)\x00/g, (m, idx) => `<code>${escapeHtml(inlineCodes[idx] || '')}</code>`);
-        s = s.replace(/\x01EM(\d+)\x01/g, (match, idx) => escapedEmphasis[Number(idx)]);
-        return s;
-      }
-
-      const lines = text.split('\n');
-      const out = [];
-      let paraLines = [], listLines = [], tableLines = [];
-      let pendingBlanks = false;
-
-      function flushAll() {
-        if (paraLines.length) {
-          const raw = paraLines.join('\n').trim();
-          if (/^\[\[BLK\d+\]\]$/.test(raw)) {
-            out.push(raw);
-          } else {
-            out.push('<div class="md-p">' + paraLines.map(formatInline).join('<br>') + '</div>');
-          }
-          paraLines = [];
-        }
-        if (listLines.length) {
-          const renderList = (start, indent) => {
-            let html = '', i = start;
-            while (i < listLines.length && listLines[i].indent === indent) {
-              const type = listLines[i].type;
-              const startAttr = type === 'ol' && listLines[i].num !== '1' ? ` start="${listLines[i].num}"` : '';
-              html += `<${type}${startAttr}>`;
-              while (i < listLines.length && listLines[i].indent === indent && listLines[i].type === type) {
-                const item = listLines[i++];
-                let subs = '';
-                if (i < listLines.length && listLines[i].indent > indent) {
-                  const nested = renderList(i, listLines[i].indent);
-                  subs = nested.html;
-                  i = nested.next;
-                }
-                html += `<li>${formatInline(item.text)}${subs}</li>`;
-              }
-              html += `</${type}>`;
-            }
-            return { html, next: i };
-          };
-          out.push(renderList(0, listLines[0].indent).html);
-          listLines = [];
-        }
-        if (tableLines.length) {
-           out.push(renderTable(tableLines, formatInline));
-           tableLines = [];
-        }
-      }
-
-      for (let i = 0; i < lines.length; i++) {
-        let line = lines[i], trimmed = line.trim();
-
-        if (pendingBlanks) {
-          const continuesList = listLines.length && (
-            (listLines[0].type === 'ul' && /^(\s*)([-*+])\s+/.test(line)) ||
-            (listLines[0].type === 'ol' && /^(\s*)\d+\.\s+/.test(line))
-          );
-          if (!continuesList) flushAll();
-          pendingBlanks = false;
-        }
-
-        if (/^\[\[BLK\d+\]\]$/.test(trimmed)) { flushAll(); out.push(trimmed); continue; }
-
-        const mathBlockMatch = trimmed.match(/^\[\[MATHD(\d+)\]\]$/);
-        if (mathBlockMatch) { flushAll(); out.push(`<div class="math-display">${renderMath(mathBlockMatch[1])}</div>`); continue; }
-
-        const hMatch = line.match(/^(#{1,6})\s+(.*)$/);
-        if (hMatch) {
-          flushAll();
-          out.push(`<h${hMatch[1].length}>${formatInline(hMatch[2])}</h${hMatch[1].length}>`);
-          continue;
-        }
-
-        if (/^(---+|___+|\*\*\*+)$/.test(trimmed)) { flushAll(); out.push('<hr>'); continue; }
-
-        if (trimmed.startsWith('>')) {
-          flushAll();
-          const qLines = [];
-          while (i < lines.length && lines[i].trim().startsWith('>')) {
-            qLines.push(lines[i].trim().replace(/^> ?/, '')); i++;
-          }
-          i--;
-          out.push(`<blockquote><div class="md-p">${qLines.map(formatInline).join('<br>')}</div></blockquote>`);
-          continue;
-        }
-
-        const ulMatch = line.match(/^(\s*)([-*+])\s+(.*)$/);
-        if (ulMatch) {
-          if (tableLines.length || paraLines.length) flushAll();
-          listLines.push({ type: 'ul', text: ulMatch[3], indent: ulMatch[1].length });
-          continue;
-        }
-        
-        const olMatch = line.match(/^(\s*)(\d+)\.\s+(.*)$/);
-        if (olMatch) {
-          if (tableLines.length || paraLines.length) flushAll();
-          listLines.push({ type: 'ol', text: olMatch[3], num: olMatch[2], indent: olMatch[1].length });
-          continue;
-        }
-
-        if (trimmed.startsWith('|')) {
-          if (listLines.length || paraLines.length) flushAll();
-          tableLines.push(line);
-          continue;
-        }
-        
-        if (trimmed === '') { pendingBlanks = true; continue; }
-
-        if (tableLines.length || listLines.length) flushAll();
-        paraLines.push(line);
-      }
-      flushAll();
-
-      let finalHtml = out.join('\n');
-      
-      finalHtml = finalHtml.replace(/\[\[BLK(\d+)\]\]/g, (match, idx) => {
-        let bc = codeBlocks[idx];
-        if (!bc) return match;
-        const escLang = escapeAttr(bc.lang);
-        const escCode = escapeHtml(bc.code);
-        const langCls = escLang ? ` class="language-${escLang}"` : '';
-        const langLabel = escLang ? `<span class="code-lang">${escLang}</span>` : `<span></span>`;
-        return `<div class="pre-wrapper"><div class="code-header">${langLabel}<button class="copy-block-btn" title="Copy code">Copy</button></div><pre><code${langCls}>${escCode}</code></pre></div>`;
-      });
-      finalHtml = finalHtml.replace(/\[\[MATHD(\d+)\]\]/g, (match, idx) => renderMath(idx));
-      finalHtml = finalHtml.replace(/\[\[MATHI(\d+)\]\]/g, (match, idx) => renderMath(idx));
-
-      return finalHtml;
-    }
-
-    // ----- UI Logic -----
-
-    function renderView() {
-      if (state.view === 'chat') {
-        chatView.classList.remove('hidden');
-        settingsView.classList.add('hidden');
-        renderModelSelect();
-        renderModeSelect();
-        renderWebToggle();
-        renderParams();
-        renderChatTabs();
-        renderChat();
-        userInput.focus();
-      } else {
-        chatView.classList.add('hidden');
-        settingsView.classList.remove('hidden');
-        populateSettings();
-        renderSettingsTemplates();
-      }
-    }
-
-    function renderChatTabs() {
-      for (const btn of chatTabs.querySelectorAll('.chat-tab')) {
-        const tab = normalizeChatTab(btn.dataset.tab);
-        btn.classList.toggle('active', tab === state.activeTab);
-        btn.setAttribute('aria-selected', tab === state.activeTab ? 'true' : 'false');
-      }
-    }
-
-    function abortActiveStream() {
-      if (!abortCtrl) return;
-      streamRunId++;
-      abortCtrl.abort();
-      abortCtrl = null;
-      sendBtn.textContent = 'Send';
-      sendBtn.classList.remove('stop');
-      statusSpan.textContent = '';
-    }
-
-    function switchChatTab(tab) {
-      tab = normalizeChatTab(tab);
-      if (tab === state.activeTab) return;
-      abortActiveStream();
-      state.chats[state.activeTab] = state.messages;
-      state.activeTab = tab;
-      state.messages = state.chats[tab];
-      streamIdx = null;
-      const saved = saveState(state);
-      renderView();
-      if (!saved) statusSpan.textContent = 'Storage full: changes not saved';
-    }
-
-    function renderModelSelect() {
-      modelSelect.innerHTML = '';
-      for (const m of state.settings.models) {
-        const opt = document.createElement('option');
-        opt.value = m; opt.textContent = m;
-        if (m === state.model) opt.selected = true;
-        modelSelect.appendChild(opt);
-      }
-    }
-
-    function renderModeSelect() {
-      modeSelect.innerHTML = '';
-      for (const t of state.settings.templates) {
-        const opt = document.createElement('option');
-        opt.value = t.id; opt.textContent = t.name;
-        if (t.id === state.mode) opt.selected = true;
-        modeSelect.appendChild(opt);
-      }
-    }
-
-    function renderWebToggle() {
-      webSearchToggle.checked = !!state.settings.webSearch?.enabled;
-    }
-
-    function getTemplateVars(modeId) {
-      const tplObj = state.settings.templates.find(t => t.id === modeId);
-      const tpl = (tplObj && tplObj.body) || '@input';
-      const nums = [];
-      const re = /@([1-9])/g;
-      let m;
-      while ((m = re.exec(tpl)) !== null) {
-        if (!nums.includes(m[1])) nums.push(m[1]);
-      }
-      nums.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-      return { tpl, nums };
-    }
-
-    function getWebMaxResults() {
-      const raw = parseInt(state.settings.webSearch?.maxResults, 10);
-      if (!Number.isFinite(raw)) return 5;
-      return Math.min(25, Math.max(1, raw));
-    }
-
-    function getWebMaxUses() {
-      const raw = parseInt(state.settings.webSearch?.maxUses, 10);
-      if (!Number.isFinite(raw)) return 10;
-      return Math.min(30, Math.max(1, raw));
-    }
-
-    function getWebMaxTotalResults() {
-      const raw = parseInt(state.settings.webSearch?.maxTotalResults, 10);
-      if (!Number.isFinite(raw)) return getWebMaxResults() * 5;
-      return Math.min(100, Math.max(1, raw));
-    }
-
-    function getWebTool() {
-      const maxResults = getWebMaxResults();
-      const maxUses = getWebMaxUses();
-      const maxTotalResults = Math.max(getWebMaxTotalResults(), maxResults * 2);
-      return {
-        type: 'openrouter:web_search',
-        parameters: {
-          engine: 'auto',
-          max_results: maxResults,
-          max_total_results: maxTotalResults,
-          max_uses: maxUses,
-          search_context_size: 'medium'
-        }
-      };
-    }
-
-    function normalizeAnnotation(annotation) {
-      const citation = annotation.type === 'url_citation' ? annotation.url_citation : annotation;
-      if (!citation || !citation.url) return null;
-      return {
-        title: citation.title || citation.url,
-        url: citation.url,
-        content: citation.content || ''
-      };
-    }
-
-    function collectAnnotations(rawAnnotations) {
-      if (!Array.isArray(rawAnnotations)) return;
-      const last = state.messages[state.messages.length - 1];
-      if (!last || last.role !== 'assistant') return;
-      if (!last.sources) last.sources = [];
-      const seen = new Set(last.sources.map(s => s.url));
-
-      for (const raw of rawAnnotations) {
-        const source = normalizeAnnotation(raw);
-        if (!source || seen.has(source.url)) continue;
-        last.sources.push(source);
-        seen.add(source.url);
-      }
-
-      saveState(state);
-    }
-
-    function renderSources(row, sources) {
-      if (!sources || !sources.length) return;
-
-      const sourceWrap = document.createElement('div');
-      sourceWrap.className = 'sources';
-
-      sources.forEach((source, idx) => {
-        const card = document.createElement('details');
-        card.className = 'source-card';
-
-        const summary = document.createElement('summary');
-        summary.textContent = `${idx + 1}. ${source.title}`;
-
-        const body = document.createElement('div');
-        body.className = 'source-body';
-
-        const link = document.createElement('a');
-        const safeUrl = sanitizeUrl(source.url);
-        if (safeUrl) {
-          link.href = safeUrl;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-        }
-        link.textContent = source.url;
-
-        const snippet = document.createElement('div');
-        snippet.className = 'source-snippet';
-        snippet.textContent = source.content;
-
-        body.appendChild(link);
-        body.appendChild(snippet);
-        card.appendChild(summary);
-        card.appendChild(body);
-        sourceWrap.appendChild(card);
-      });
-
-      row.appendChild(sourceWrap);
-    }
-
-    function renderParams() {
-      paramBox.innerHTML = '';
-      const { nums } = getTemplateVars(state.mode);
-      if (!nums.length) return;
-      const vals = state.paramValues[state.mode] || {};
-      for (const n of nums) {
-        const chip = document.createElement('div');
-        chip.className = 'param-chip';
-        const label = document.createElement('label');
-        label.textContent = '@' + n;
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.placeholder = '@' + n;
-        input.value = vals[n] || '';
-        input.addEventListener('input', () => {
-          if (!state.paramValues[state.mode]) state.paramValues[state.mode] = {};
-          state.paramValues[state.mode][n] = input.value;
-          saveState(state);
-        });
-        chip.appendChild(label);
-        chip.appendChild(input);
-        paramBox.appendChild(chip);
-      }
-    }
-
-    function getStreamRow() {
-      if (streamIdx === null) return null;
-      return chatLog.querySelector(`.msg[data-idx="${streamIdx}"]`);
-    }
-
-    function getChatViewport() {
-      const rect = chatLog.getBoundingClientRect();
-      const style = getComputedStyle(chatLog);
-      const paddingTop = parseFloat(style.paddingTop) || 0;
-      const paddingBottom = parseFloat(style.paddingBottom) || 0;
-      return {
-        top: rect.top + chatLog.clientTop + paddingTop,
-        bottom: rect.top + chatLog.clientTop + chatLog.clientHeight - paddingBottom
-      };
-    }
-
-    function getLastTextTail() {
-      const items = chatLog.querySelectorAll('.bubble-content');
-      const content = items[items.length - 1];
-      return content ? content.getBoundingClientRect() : null;
-    }
-
-    function captureTextTail() {
-      const tail = getLastTextTail();
-      return tail ? { bottom: tail.bottom } : null;
-    }
-
-    function isTailVisible(tail) {
-      if (!tail) return false;
-      const viewport = getChatViewport();
-      return tail.bottom <= viewport.bottom + 1 && tail.bottom >= viewport.top - 1;
-    }
-
-    function scrollToBottomIfTextCrossed(before) {
-      const after = getLastTextTail();
-      const row = getStreamRow();
-      const start = row?.querySelector('.bubble')?.getBoundingClientRect();
-      if (!before || !after || !start) return;
-      if (!isTailVisible(before) || isTailVisible(after)) return;
-
-      const viewport = getChatViewport();
-      const scrollDelta = Math.max(0, chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop);
-      if (start.top - scrollDelta >= viewport.top - 1) chatLog.scrollTop = chatLog.scrollHeight;
-    }
-
-    function renderChat() {
-      const scrollTop = chatLog.scrollTop;
-      chatLog.innerHTML = '';
-      for (let idx = 0; idx < state.messages.length; idx++) {
-        const msg = state.messages[idx];
-        const row = document.createElement('div');
-        row.className = 'msg ' + msg.role;
-        row.dataset.idx = idx;
-
-        const bubble = document.createElement('div');
-        bubble.className = 'bubble';
-
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'bubble-content';
-        contentDiv.innerHTML = markdownToHTML(msg.content);
-        bubble.appendChild(contentDiv);
-
-        const actionBar = document.createElement('div');
-        actionBar.className = 'bubble-actions';
-
-        if (msg.role === 'user') {
-          const retryBtn = document.createElement('button');
-          retryBtn.className = 'action-btn retry-msg-btn';
-          retryBtn.title = 'Retry from here';
-          retryBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.26l5.58 5.69"/></svg>';
-          actionBar.appendChild(retryBtn);
-        }
-
-        const copyBtn = document.createElement('button');
-        copyBtn.className = 'action-btn copy-msg-btn';
-        copyBtn.textContent = 'Copy';
-        copyBtn.title = 'Copy message';
-        actionBar.appendChild(copyBtn);
-
-        bubble.appendChild(actionBar);
-
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = msg.role === 'user' ? 'You' : 'AI';
-        
-        if (msg.role === 'user') {
-          row.appendChild(meta);
-          row.appendChild(bubble);
-        } else {
-          renderSources(row, msg.sources);
-          row.appendChild(bubble);
-          row.appendChild(meta);
-        }
-        chatLog.appendChild(row);
-      }
-      chatLog.scrollTop = scrollTop;
-    }
-
-    function appendMessage(role, content, extra = {}) {
-      const idx = state.messages.length;
-      state.messages.push({ role, content, ...extra });
-      saveState(state);
-      renderChat();
-      streamIdx = role === 'assistant' ? idx : null;
-    }
-
-    function updateLastMessage(content, annotations, runId = streamRunId) {
-      if (runId !== streamRunId) return;
-      if (!state.messages.length) return;
-      const last = state.messages[state.messages.length - 1];
-      if (last.role !== 'assistant') return;
-      const tailBefore = captureTextTail();
-      last.content = content;
-      collectAnnotations(annotations);
-      saveState(state);
-      if (Array.isArray(annotations)) {
-        renderChat();
-      } else {
-        const contentDivs = chatLog.querySelectorAll('.msg.assistant .bubble-content');
-        const contentDiv = contentDivs[contentDivs.length - 1];
-        if (contentDiv) contentDiv.innerHTML = markdownToHTML(content);
-      }
-      scrollToBottomIfTextCrossed(tailBefore);
-    }
-
-    function updateLastMessageReasoning(reasoning, runId = streamRunId) {
-      if (runId !== streamRunId) return;
-      const last = state.messages[state.messages.length - 1];
-      if (!last || last.role !== 'assistant') return;
-      last.reasoning = reasoning;
-      saveState(state);
-    }
-
-    function applyTemplate(modeId, userText) {
-      const tplObj = state.settings.templates.find(t => t.id === modeId);
-      const tpl = (tplObj && tplObj.body) || '@input';
-      const vals = state.paramValues[modeId] || {};
-      
-      return tpl.replace(/@(input|[1-9])/g, (match, key) => {
-        if (key === 'input') return userText;
-        return vals[key] !== undefined ? vals[key] : '';
-      });
-    }
-
-    function buildPayloadMessages(messages, includeAssistantReasoning = false) {
-      return messages.map(m => {
-        const out = { role: m.role, content: m.content };
-        if (includeAssistantReasoning && m.role === 'assistant') {
-          out.reasoning = ' ';
-        }
-        return out;
-      });
-    }
-
-    function buildFlattenedPayloadMessages(messages) {
-      const parts = [];
-      for (const m of messages) {
-        const label = m.role === 'user' ? 'User' : (m.role === 'assistant' ? 'Assistant' : m.role);
-        const text = typeof m.content === 'string' ? m.content.trim() : '';
-        if (!text) continue;
-        parts.push(label + ': ' + text);
-      }
-      if (!parts.length) return [];
-      return [{
-        role: 'user',
-        content: 'Previous conversation:\n\n' + parts.join('\n\n') + '\n\nAnswer the latest user message.'
-      }];
-    }
-
-    function loadModelInfo(base) {
-      if (!modelInfoCache.has(base)) {
-        modelInfoCache.set(base, fetch(base + '/models')
-          .then(res => res.ok ? res.json() : null)
-          .then(data => Array.isArray(data?.data) ? data.data : [])
-          .catch(() => []));
-      }
-      return modelInfoCache.get(base);
-    }
-
-    async function requiresAssistantReasoning(base, model) {
-      const models = await loadModelInfo(base);
-      return models.find(m => m.id === model)?.reasoning?.mandatory === true;
-    }
-
-    function webFlattenCacheKey(base, model) {
-      return base + ' | ' + model;
-    }
-
-    function markWebFlattenRequired(base, model, required) {
-      webFlattenRequiredCache.set(webFlattenCacheKey(base, model), Boolean(required));
-    }
-
-    function isWebFlattenRequired(base, model) {
-      return webFlattenRequiredCache.get(webFlattenCacheKey(base, model)) === true;
-    }
-
-    function describeApiError(error) {
-      let message = typeof error === 'string'
-        ? error
-        : (error?.message || JSON.stringify(error));
-      const raw = typeof error === 'object' ? error?.metadata?.raw : '';
-      if (raw) {
-        try {
-          const nested = JSON.parse(raw);
-          message += ': ' + (nested.error?.message || nested.message || raw);
-        } catch (e) {
-          message += ': ' + raw;
-        }
-      }
-      return message;
-    }
-
-    function describeErrorPayload(text) {
-      if (!text) return 'Empty error response';
-      try {
-        const parsed = JSON.parse(text);
-        return describeApiError(parsed.error || parsed);
-      } catch (e) {
-        return text;
-      }
-    }
-
-    function handleSend() {
-      const text = userInput.value.trim();
-      if (!text) return;
-      if (!state.settings.apiKey.trim()) {
-        alert('Please set your API key in Settings.');
-        return;
-      }
-      const effectiveText = applyTemplate(state.mode, text);
-      const scrollBefore = captureTextTail();
-      appendMessage('user', effectiveText);
-      userInput.value = '';
-      executeInference(scrollBefore);
-    }
-
-    async function executeInference(scrollBefore = null, restoreTail = null) {
-      if (abortCtrl) {
-        abortCtrl.abort();
-        abortCtrl = null;
-        sendBtn.textContent = 'Send';
-        sendBtn.classList.remove('stop');
-        statusSpan.textContent = '';
-        return;
-      }
-
-      sendBtn.textContent = 'Stop';
-      sendBtn.classList.add('stop');
-      statusSpan.textContent = state.settings.webSearch?.enabled ? 'Thinking with web search...' : 'Thinking...';
-      const runId = ++streamRunId;
-      abortCtrl = new AbortController();
-      const mySignal = abortCtrl.signal;
-      runStreamedAny = false;
-
-      const limit = Math.max(1, parseInt(state.settings.contextLength) || 10);
-      const recent = state.messages.slice(-limit);
-      
-      const baseMessages = [];
-      if (state.settings.systemPrompt.trim()) {
-        baseMessages.push({ role: 'system', content: state.settings.systemPrompt.trim() });
-      }
-      if (state.settings.webSearch?.enabled) {
-        baseMessages.push({ role: 'system', content: 'When using web results, cite sources with markdown links using the provided source URLs. Do not invent sources.' });
-      }
-
-      const base = state.settings.apiBase.replace(/\/+$/, '');
-      const url = base + '/chat/completions';
-      const includeAssistantReasoning = await requiresAssistantReasoning(base, state.model);
-      if (runId !== streamRunId || mySignal.aborted) return;
-
-      const makePayload = (includeAssistantReasoning, flattenHistory = false) => {
-        const useWebTool = Boolean(state.settings.webSearch?.enabled);
-        const hasAssistantHistory = recent.some(m => m.role === 'assistant');
-        const shouldFlatten = flattenHistory
-          || (useWebTool && hasAssistantHistory && isWebFlattenRequired(base, state.model));
-        const historyMessages = shouldFlatten
-          ? buildFlattenedPayloadMessages(recent)
-          : buildPayloadMessages(recent, includeAssistantReasoning);
-        const payload = {
-          model: state.model,
-          messages: [...baseMessages, ...historyMessages],
-          stream: true
-        };
-        if (useWebTool) {
-          payload.tools = [getWebTool()];
-        }
-        return payload;
-      };
-
-      streamIdx = null;
-      if (!scrollBefore) scrollBefore = captureTextTail();
-      appendMessage('assistant', '');
-      scrollToBottomIfTextCrossed(scrollBefore);
-
-      const postPayload = (payload) => fetch(url, {
-        method: 'POST',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + state.settings.apiKey
-        },
-        body: JSON.stringify(payload),
-        signal: mySignal
-      });
-
-      const readStream = async (res) => {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder('utf-8');
-        let assistantText = '';
-        let reasoningText = '';
-        let sseBuffer = '';
-        let separateAfterSearch = false;
-        let streamedAny = false;
-        const seenSearchUrls = new Set();
-
-        const handleSseLine = (rawLine) => {
-          const line = rawLine.trim();
-          if (!line || line.startsWith(':')) return;
-          if (!line.startsWith('data:')) return;
-          const data = line.slice(5).trim();
-          if (data === '[DONE]') return;
-
-          let json;
-          try {
-            json = JSON.parse(data);
-          } catch (e) {
-            throw new Error('Invalid SSE JSON: ' + data.slice(0, 200));
-          }
-
-          if (json.error) {
-            throw new Error(describeApiError(json.error));
-          }
-
-          const choice = json.choices && json.choices[0];
-          const delta = choice && choice.delta ? choice.delta : {};
-          const annotations = delta.annotations || (choice.message && choice.message.annotations);
-          const reasoningDelta = typeof delta.reasoning === 'string'
-            ? delta.reasoning
-            : (typeof delta.reasoning_content === 'string' ? delta.reasoning_content : '');
-          if (reasoningDelta) {
-            reasoningText += reasoningDelta;
-            updateLastMessageReasoning(reasoningText, runId);
-            streamedAny = true;
-          }
-          const searchToolCall = Array.isArray(delta.tool_calls) && delta.tool_calls.some(call =>
-            /web[_-]?search/i.test(String(call.function?.name || call.type || ''))
-          );
-          const newSearchAnnotation = Array.isArray(annotations) && annotations.some(raw => {
-            const source = normalizeAnnotation(raw);
-            if (!source || seenSearchUrls.has(source.url)) return false;
-            seenSearchUrls.add(source.url);
-            return true;
-          });
-          if (searchToolCall || newSearchAnnotation) separateAfterSearch = true;
-          if (typeof delta.content === 'string') {
-            if (delta.content && separateAfterSearch) {
-              if (assistantText && !/[\r\n]$/.test(assistantText)) assistantText += '\n\n';
-              separateAfterSearch = false;
-            }
-            assistantText += delta.content;
-            if (delta.content) streamedAny = true;
-            updateLastMessage(assistantText, annotations, runId);
-          } else if (Array.isArray(annotations)) {
-            updateLastMessage(assistantText, annotations, runId);
-          }
-        };
-
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            sseBuffer += decoder.decode(value, { stream: true });
-            const lines = sseBuffer.split(/\r?\n/);
-            sseBuffer = lines.pop() || '';
-            for (const line of lines) handleSseLine(line);
-          }
-          if (sseBuffer.trim()) handleSseLine(sseBuffer);
-          return { error: null, streamedAny };
-        } catch (error) {
-          return { error, streamedAny };
-        }
-      };
-
-      try {
-        const hasAssistantHistory = recent.some(m => m.role === 'assistant');
-        const canFlattenHistory = Boolean(state.settings.webSearch?.enabled) && hasAssistantHistory;
-        let usedReasoning = includeAssistantReasoning;
-        let usedFlatten = canFlattenHistory && isWebFlattenRequired(base, state.model);
-        let payload = makePayload(usedReasoning, usedFlatten);
-
-        while (true) {
-          let res = await postPayload(payload);
-
-          if (res.status === 400) {
-            const errorText = await res.text().catch(() => '');
-            const missingReasoning = /missing its reasoning|allow_missing_thinking/i.test(errorText);
-            const retryableInvalid = /invalid request|Model call failed/i.test(errorText);
-
-            if (missingReasoning && !usedReasoning) {
-              usedReasoning = true;
-              payload = makePayload(true, usedFlatten);
-              continue;
-            }
-            if ((retryableInvalid || missingReasoning) && canFlattenHistory && !usedFlatten) {
-              usedFlatten = true;
-              payload = makePayload(usedReasoning, true);
-              continue;
-            }
-            throw new Error('HTTP 400: ' + describeErrorPayload(errorText));
-          }
-
-          if (!res.ok) {
-            throw new Error('HTTP ' + res.status + ': ' + describeErrorPayload(await res.text().catch(() => '')));
-          }
-
-          const streamResult = await readStream(res);
-          runStreamedAny = streamResult.streamedAny;
-          if (!streamResult.error) {
-            if (canFlattenHistory) {
-              markWebFlattenRequired(base, state.model, usedFlatten);
-            }
-            return;
-          }
-          if (streamResult.streamedAny) throw streamResult.error;
-
-          const message = String(streamResult.error?.message || '');
-          const missingReasoning = /missing its reasoning|allow_missing_thinking/i.test(message);
-          const retryableInvalid = /invalid request|Model call failed/i.test(message);
-
-          if (missingReasoning && !usedReasoning) {
-            usedReasoning = true;
-            payload = makePayload(true, usedFlatten);
-            continue;
-          }
-          if ((retryableInvalid || missingReasoning) && canFlattenHistory && !usedFlatten) {
-            usedFlatten = true;
-            payload = makePayload(usedReasoning, true);
-            continue;
-          }
-          throw streamResult.error;
-        }
-      } catch (err) {
-        if (err.name === 'AbortError') {
-          updateLastMessage((state.messages[state.messages.length - 1]?.content || '') + '\n\n`[Stopped]`', undefined, runId);
-        } else {
-          updateLastMessage('**Error:** ' + err.message, undefined, runId);
-          if (restoreTail && !runStreamedAny) {
-            state.messages = state.messages.concat(restoreTail);
-            saveState(state);
-            renderChat();
-          }
-        }
-      } finally {
-        if (runId === streamRunId) {
-          sendBtn.textContent = 'Send';
-          sendBtn.classList.remove('stop');
-          abortCtrl = null;
-          streamIdx = null;
-          statusSpan.textContent = '';
-          userInput.focus();
-        }
-      }
-    }
-
-    function populateSettings() {
-      sApiBase.value = state.settings.apiBase;
-      sApiKey.value = state.settings.apiKey;
-      sModels.value = normalizeModelList(state.settings.models).join('\n');
-      sSystem.value = state.settings.systemPrompt;
-      sContext.value = state.settings.contextLength;
-      sWebMaxResults.value = getWebMaxResults();
-      sWebMaxUses.value = getWebMaxUses();
-      sWebMaxTotalResults.value = getWebMaxTotalResults();
-    }
-
-    function createTemplateRow(tpl) {
-      const row = document.createElement('div');
-      row.className = 'template-row';
-      row.dataset.id = tpl ? tpl.id : ('tpl-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6));
-
-      const nameIn = document.createElement('input');
-      nameIn.type = 'text';
-      nameIn.className = 'tpl-name';
-      nameIn.placeholder = 'Name';
-      nameIn.value = tpl ? tpl.name : '';
-
-      const bodyIn = document.createElement('input');
-      bodyIn.type = 'text';
-      bodyIn.className = 'tpl-body';
-      bodyIn.placeholder = 'Template (e.g. Translate to @1: @input)';
-      bodyIn.value = tpl ? tpl.body : '';
-
-      const rem = document.createElement('button');
-      rem.type = 'button';
-      rem.className = 'btn remove-tpl';
-      rem.textContent = 'Remove';
-      rem.addEventListener('click', () => {
-        if (templatesList.childElementCount <= 1) {
-          alert('At least one template is required.');
-          return;
-        }
-        row.remove();
-      });
-
-      row.appendChild(nameIn);
-      row.appendChild(bodyIn);
-      row.appendChild(rem);
-      return row;
-    }
-
-    function renderSettingsTemplates() {
-      templatesList.innerHTML = '';
-      for (const tpl of state.settings.templates) {
-        templatesList.appendChild(createTemplateRow(tpl));
-      }
-    }
-
-    addTemplateBtn.addEventListener('click', () => {
-      templatesList.appendChild(createTemplateRow(null));
-    });
-
-    function saveSettings() {
-      const base = sApiBase.value.trim() || 'https://openrouter.ai/api/v1';
-      const models = normalizeModelList(sModels.value.split('\n'));
-      state.model = normalizeSelectedModel(state.model, models);
-
-      const rows = templatesList.querySelectorAll('.template-row');
-      const newTemplates = [];
-      for (const row of rows) {
-        const name = row.querySelector('.tpl-name').value.trim();
-        const body = row.querySelector('.tpl-body').value.trim();
-        if (!name && !body) continue;
-        const id = row.dataset.id || ('tpl-' + Date.now().toString(36));
-        newTemplates.push({ id, name: name || id, body: body || '@input' });
-      }
-
-      if (!newTemplates.length) {
-        alert('At least one template is required.');
-        return;
-      }
-
-      state.settings.apiBase = base;
-      state.settings.apiKey = sApiKey.value;
-      state.settings.models = models;
-      state.settings.systemPrompt = sSystem.value.trim() || DEFAULT_STATE.settings.systemPrompt;
-      state.settings.contextLength = parseInt(sContext.value) || 10;
-
-      const webMaxResultsRaw = parseInt(sWebMaxResults.value, 10);
-      const webMaxResults = Number.isFinite(webMaxResultsRaw) ? Math.min(25, Math.max(1, webMaxResultsRaw)) : getWebMaxResults();
-      const webMaxUsesRaw = parseInt(sWebMaxUses.value, 10);
-      const webMaxUses = Number.isFinite(webMaxUsesRaw) ? Math.min(30, Math.max(1, webMaxUsesRaw)) : getWebMaxUses();
-      const webMaxTotalResultsRaw = parseInt(sWebMaxTotalResults.value, 10);
-      const webMaxTotalResults = Number.isFinite(webMaxTotalResultsRaw) ? Math.min(100, Math.max(1, webMaxTotalResultsRaw)) : getWebMaxTotalResults();
-
-      state.settings.webSearch = {
-        enabled: webSearchToggle.checked,
-        maxResults: webMaxResults,
-        maxUses: webMaxUses,
-        maxTotalResults: Math.max(webMaxTotalResults, webMaxResults * 2)
-      };
-      state.settings.templates = newTemplates;
-
-      if (!newTemplates.find(t => t.id === state.mode)) {
-        state.mode = newTemplates[0].id;
-      }
-
-      const validIds = new Set(newTemplates.map(t => t.id));
-      for (const k of Object.keys(state.paramValues)) {
-        if (!validIds.has(k)) delete state.paramValues[k];
-      }
-
-      saveState(state);
-      state.view = 'chat';
-      renderView();
-    }
-
-    function exportChat(format) {
-      if (!state.messages.length) return;
-      const lines = [];
-      for (const msg of state.messages) {
-        const label = msg.role === 'user' ? 'You' : 'AI';
-        let content = msg.content || '';
-        content = content.replace(/\n\n`\[Stopped\]`\s*$/, '').trim();
-        if (!content) continue;
-        if (format === 'md') {
-          lines.push(`**${label}:**\n\n${content}\n`);
-        } else {
-          const plain = content
-            .replace(/```[\s\S]*?```/g, m => m.replace(/```\w*\n?/g, '').replace(/```$/m, ''))
-            .replace(/\*\*(.*?)\*\*/g, '$1')
-            .replace(/\*(.*?)\*/g, '$1')
-            .replace(/`([^`]+)`/g, '$1')
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
-          lines.push(`${label}:\n${plain}\n`);
-        }
-      }
-      const ext = format === 'md' ? 'md' : 'txt';
-      const mime = format === 'md' ? 'text/markdown' : 'text/plain';
-      const blob = new Blob([lines.join('\n')], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `chat-${new Date().toISOString().slice(0, 10)}.${ext}`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    // Listeners
-    clearChatBtn.addEventListener('click', () => {
-      if (abortCtrl) return;
-      state.messages = [];
-      state.chats[state.activeTab] = state.messages;
-      streamIdx = null;
-      saveState(state);
-      renderChat();
-      userInput.focus();
-    });
-
-    exportChatBtn.addEventListener('click', (e) => {
-      const format = e.shiftKey ? 'txt' : 'md';
-      exportChat(format);
-    });
-
-    chatTabs.addEventListener('click', (e) => {
-      const btn = e.target.closest('.chat-tab');
-      if (btn) switchChatTab(btn.dataset.tab);
-    });
-
-    sendBtn.addEventListener('click', () => {
-      if (abortCtrl) { executeInference(); } // handles aborting
-      else { handleSend(); }
-    });
-
-    userInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        if (!abortCtrl) handleSend();
-      }
-    });
-
-    modeSelect.addEventListener('change', () => {
-      state.mode = modeSelect.value;
-      renderParams();
-      saveState(state);
-    });
-
-    modelSelect.addEventListener('change', () => {
-      state.model = modelSelect.value;
-      saveState(state);
-    });
-
-    webSearchToggle.addEventListener('change', () => {
-      if (!state.settings.webSearch) state.settings.webSearch = deepClone(DEFAULT_STATE.settings.webSearch);
-      state.settings.webSearch.enabled = webSearchToggle.checked;
-      saveState(state);
-    });
-
-    settingsBtn.addEventListener('click', () => { state.view = 'settings'; saveState(state); renderView(); });
-    backBtn.addEventListener('click', () => { state.view = 'chat'; renderView(); });
-    saveBtn.addEventListener('click', saveSettings);
-
-    chatLog.addEventListener('click', (e) => {
-      const retryBtn = e.target.closest('.retry-msg-btn');
-      if (retryBtn && !abortCtrl) {
-        const msgRow = retryBtn.closest('.msg');
-        const idx = msgRow ? parseInt(msgRow.dataset.idx, 10) : NaN;
-        if (!isNaN(idx) && state.messages[idx] && state.messages[idx].role === 'user') {
-          const removed = state.messages.slice(idx + 1);
-          state.messages = state.messages.slice(0, idx + 1);
-          state.chats[state.activeTab] = state.messages;
-          streamIdx = null;
-          saveState(state);
-          renderChat();
-          executeInference(null, removed.length ? removed : null);
-        }
-        return;
-      }
-
-      const blockBtn = e.target.closest('.copy-block-btn');
-      if (blockBtn) {
-        const pre = blockBtn.closest('.pre-wrapper')?.querySelector('pre code');
-        const raw = pre ? pre.textContent : '';
-        navigator.clipboard.writeText(raw).then(() => {
-          blockBtn.textContent = 'Copied!';
-          setTimeout(() => blockBtn.textContent = 'Copy', 1200);
-        }).catch(() => {});
-        return;
-      }
-      
-      const msgBtn = e.target.closest('.copy-msg-btn');
-      if (msgBtn) {
-        const msgRow = msgBtn.closest('.msg');
-        const idx = msgRow ? parseInt(msgRow.dataset.idx, 10) : NaN;
-        if (!isNaN(idx) && state.messages[idx]) {
-          navigator.clipboard.writeText(state.messages[idx].content).then(() => {
-            msgBtn.textContent = 'Copied!';
-            setTimeout(() => msgBtn.textContent = 'Copy', 1200);
-          }).catch(() => {});
-        }
-        return;
-      }
-    });
-
-    renderView();
-  </script>
+	<div id="app">
+		<header id="header" class="hidden"></header>
+
+		<main id="chat-view">
+			<div id="chat-log"></div>
+				<div id="input-area">
+				<textarea id="user-input" placeholder="Type a message..." rows="1"></textarea>
+				<div id="send-row">
+					<div class="left-controls">
+						<button type="button" id="clear-chat-btn" class="btn danger">Clear chat</button>
+						<button type="button" id="export-chat-btn" class="btn" title="Export as Markdown (Shift+click for plain text)">Export</button>
+						<div id="chat-tabs" class="chat-tabs" role="tablist" aria-label="Chat histories">
+							<button type="button" class="chat-tab" data-tab="1" role="tab">1</button>
+							<button type="button" class="chat-tab" data-tab="2" role="tab">2</button>
+							<button type="button" class="chat-tab" data-tab="3" role="tab">3</button>
+							<button type="button" class="chat-tab" data-tab="4" role="tab">4</button>
+						</div>
+						<span id="status" class="hint"></span>
+					</div>
+					<div id="bottom-controls" class="bottom-controls">
+						<select id="model-select" title="Model" aria-label="Model"></select>
+						<select id="mode-select" title="Mode" aria-label="Mode"></select>
+						<div id="param-box"></div>
+						<label class="mode-toggle" title="Enable web fetch and search"><input id="web-search-toggle" type="checkbox"> Web</label>
+						<button type="button" id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+						</button>
+					</div>
+					<div class="right-controls">
+						<button type="button" id="send-btn">Send</button>
+					</div>
+				</div>
+			</div>
+		</main>
+
+		<main id="settings-view" class="hidden">
+			<h2>Settings</h2>
+
+			<div class="field">
+				<label for="s-api-base">Provider API Base URL</label>
+				<input id="s-api-base" type="url" value="https://openrouter.ai/api/v1">
+			</div>
+
+			<div class="field">
+				<label for="s-api-key">API Key</label>
+				<input id="s-api-key" type="password" placeholder="sk-..." autocomplete="off">
+			</div>
+
+			<div class="field">
+				<label for="s-models">Models (one per line)</label>
+				<textarea id="s-models" rows="4"></textarea>
+			</div>
+
+			<div class="field">
+				<label for="s-system">System Prompt</label>
+				<textarea id="s-system" rows="3" placeholder="Optional system instruction..."></textarea>
+			</div>
+
+			<div class="field">
+				<label for="s-context">Last messages to send (context window)</label>
+				<input id="s-context" type="number" min="1" max="100" value="10">
+			</div>
+
+			<div class="field">
+				<label for="s-web-max-results">Web search max results per query</label>
+				<input id="s-web-max-results" type="number" min="1" max="25" value="5">
+				<div class="hint">Used by the OpenRouter web_search server tool. Higher values return more context per search and use more search credits/tokens.</div>
+			</div>
+
+			<div class="field">
+				<label for="s-web-max-uses">Web search max uses per request</label>
+				<input id="s-web-max-uses" type="number" min="1" max="30" value="10">
+				<div class="hint">Maximum number of searches the model may perform in one request. Increase this to let the model keep searching when it needs more context.</div>
+			</div>
+
+			<div class="field">
+				<label for="s-web-max-total-results">Web search max total results</label>
+				<input id="s-web-max-total-results" type="number" min="1" max="100" value="30">
+				<div class="hint">Maximum total results across all searches in one request. Useful as a cost/context cap for agentic search.</div>
+			</div>
+
+			<div class="field">
+				<label>Templates</label>
+				<div class="hint">Templates support <code>@input</code> and <code>@1</code>...<code>@9</code> references. <code>@input</code> is replaced by your message; numbered references are replaced by the extra fields shown next to the mode selector.</div>
+				<div id="templates-list"></div>
+				<button type="button" class="btn" id="add-template-btn">Add Template</button>
+			</div>
+
+			<div class="settings-actions">
+				<button type="button" class="btn" id="back-btn">Back</button>
+				<button type="button" class="btn primary" id="save-btn">Save Settings</button>
+			</div>
+		</main>
+	</div>
+
+	<script>
+		const STORAGE_KEY = 'miniai_state'; // Permanently locked string
+
+		const MANGLED_API_KEY = 'HBlPBgZCBFNETVpDBF8WV0cAUE1XFwRZTAtAVwtDDEsBCxVfEFAKR1cWAQ1ECkYADUxdFAEPF11EW1xBC0YEDUxeQFAIRg1FUg==';
+
+		function unmangleApiKey(value) {
+			const key = 'orbit';
+			return [...atob(value)].map((c, i) =>
+				String.fromCharCode(c.charCodeAt(0) ^ key.charCodeAt(i % key.length))
+			).join('');
+		}
+
+		const DEFAULT_STATE = {
+			view: 'chat',
+			mode: 'chat',
+			model: 'openrouter/free',
+			messages: [],
+			activeTab: 1,
+			chats: { 1: [], 2: [], 3: [], 4: [] },
+			paramValues: { chat: {}, translation: { '1': 'English' } },
+			settings: {
+				apiBase: 'https://openrouter.ai/api/v1',
+				apiKey: unmangleApiKey(MANGLED_API_KEY),
+				models: [
+					'openrouter/free',
+					'google/gemini-3.8-flash',
+					'deepseek/deepseek-v4-pro',
+					'tencent/hy4'
+				],
+				systemPrompt: "You are a helpful AI chat buddy:\n- When diagnosing an issue DO NOT SPAM THE USER WITH SHEETS OF TEXT - just ask 1-2 simple commands the user should run and stop.\n- Be precise and concise, try not to repeat yourself.\n- Never guess! Search and verify!\n- Converse as if chatting instead of providing long expert advice.\n- Use Markdown for lists, tables, and styling.\n- Use ```code fences``` for all code blocks.",
+				contextLength: 10,
+				webSearch: {
+					enabled: false,
+					maxResults: 5,
+					maxUses: 10,
+					maxTotalResults: 30
+				},
+				templates: [
+					{ id: 'chat', name: 'Chat', body: '@input' },
+					{ id: 'translation', name: 'Translation', body: 'Translate to @1: @input' }
+				]
+			}
+		};
+
+		function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
+
+		function loadState() {
+			try {
+				let raw = localStorage.getItem(STORAGE_KEY);
+				// Data rescue from older versions
+				if (!raw) raw = localStorage.getItem('miniai_state_v4');
+				if (!raw) raw = localStorage.getItem('miniai_state_v3');
+				if (!raw) raw = localStorage.getItem('miniai_state_v2');
+				
+				if (!raw) return migrate(deepClone(DEFAULT_STATE));
+				
+				const parsed = JSON.parse(raw);
+				const migrated = migrate(mergeDeep(deepClone(DEFAULT_STATE), parsed));
+				return migrated;
+			} catch (e) {
+				return migrate(deepClone(DEFAULT_STATE));
+			}
+		}
+
+		function mergeDeep(base, overlay) {
+			for (const k of Object.keys(overlay)) {
+				if (overlay[k] !== null && typeof overlay[k] === 'object' && !Array.isArray(overlay[k])) {
+					if (!base[k]) base[k] = {};
+					mergeDeep(base[k], overlay[k]);
+				} else {
+					base[k] = overlay[k];
+				}
+			}
+			return base;
+		}
+
+		function normalizeModelList(models) {
+			const list = Array.isArray(models) ? models : String(models || '').split('\n');
+			const out = [];
+			const seen = new Set();
+			for (const model of list) {
+				const clean = String(model || '').trim();
+				if (!clean || seen.has(clean)) continue;
+				out.push(clean);
+				seen.add(clean);
+			}
+			if (!out.length) out.push(DEFAULT_STATE.settings.model);
+			return out;
+		}
+
+		function normalizeSelectedModel(model, models) {
+			return models.includes(model) ? model : (models[0] || DEFAULT_STATE.settings.model);
+		}
+
+		function normalizeChatTab(tab) {
+			const num = Number(tab);
+			return Number.isInteger(num) && num >= 1 && num <= 4 ? num : 1;
+		}
+
+		function migrate(state) {
+			state.view = 'chat';
+			if (!Array.isArray(state.settings.templates) || !state.settings.templates.length) {
+				state.settings.templates = deepClone(DEFAULT_STATE.settings.templates);
+			}
+			if (!state.settings.templates.find(t => t.id === state.mode)) {
+				state.mode = state.settings.templates[0].id;
+			}
+			if (!state.settings.webSearch) {
+				state.settings.webSearch = deepClone(DEFAULT_STATE.settings.webSearch);
+			}
+			if (!state.settings.apiKey) {
+				state.settings.apiKey = DEFAULT_STATE.settings.apiKey;
+			}
+			if (!Array.isArray(state.settings.models) || !state.settings.models.length) {
+				state.settings.models = deepClone(DEFAULT_STATE.settings.models);
+			}
+			state.settings.models = normalizeModelList(state.settings.models);
+			state.model = normalizeSelectedModel(state.model, state.settings.models);
+			for (const t of state.settings.templates) {
+				if (!state.paramValues[t.id]) state.paramValues[t.id] = {};
+			}
+
+			if (!state.chats || typeof state.chats !== 'object') state.chats = {};
+			for (const tab of [1, 2, 3, 4]) {
+				if (!Array.isArray(state.chats[tab])) state.chats[tab] = [];
+			}
+			state.activeTab = normalizeChatTab(state.activeTab);
+			if (!state.chats[state.activeTab].length && Array.isArray(state.messages) && state.messages.length) {
+				state.chats[state.activeTab] = state.messages;
+			}
+			state.messages = state.chats[state.activeTab];
+			return state;
+		}
+
+		function saveState(s) {
+			try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, messages: undefined })); return true; } catch (e) { return false; }
+		}
+
+		let state = loadState();
+		let abortCtrl = null;
+		let streamIdx = null;
+		let streamRunId = 0;
+		let runStreamedAny = false;
+		const modelInfoCache = new Map();
+		const webFlattenRequiredCache = new Map();
+
+		const chatView = document.getElementById('chat-view');
+		const settingsView = document.getElementById('settings-view');
+		const chatLog = document.getElementById('chat-log');
+		const modeSelect = document.getElementById('mode-select');
+		const webSearchToggle = document.getElementById('web-search-toggle');
+		const paramBox = document.getElementById('param-box');
+		const modelSelect = document.getElementById('model-select');
+		const userInput = document.getElementById('user-input');
+		const sendBtn = document.getElementById('send-btn');
+		const clearChatBtn = document.getElementById('clear-chat-btn');
+		const exportChatBtn = document.getElementById('export-chat-btn');
+		const chatTabs = document.getElementById('chat-tabs');
+		const statusSpan = document.getElementById('status');
+		const settingsBtn = document.getElementById('settings-btn');
+		const backBtn = document.getElementById('back-btn');
+		const saveBtn = document.getElementById('save-btn');
+
+		const sApiBase = document.getElementById('s-api-base');
+		const sApiKey = document.getElementById('s-api-key');
+		const sModels = document.getElementById('s-models');
+		const sSystem = document.getElementById('s-system');
+		const sContext = document.getElementById('s-context');
+		const sWebMaxResults = document.getElementById('s-web-max-results');
+		const sWebMaxUses = document.getElementById('s-web-max-uses');
+		const sWebMaxTotalResults = document.getElementById('s-web-max-total-results');
+		const templatesList = document.getElementById('templates-list');
+		const addTemplateBtn = document.getElementById('add-template-btn');
+
+		// ----- Markdown Engine -----
+
+		function escapeHtml(str) {
+			return str.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+		}
+
+		function escapeAttr(str) {
+			return String(str || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+		}
+
+		function sanitizeUrl(url) {
+
+		function escapeAttr(str) {
+			return String(str || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+		}
+			const trimmed = String(url || '').trim();
+			if (!trimmed) return null;
+			const lower = trimmed.toLowerCase();
+			if (/^(javascript|data|vbscript|file):/.test(lower)) return null;
+			return trimmed.replace(/"/g, '&quot;');
+		}
+
+		function renderTable(tLines, formatInline) {
+			function parseRow(line) {
+				let out = '';
+				let inBracket = 0, inParen = 0;
+				for (let i = 0; i < line.length; i++) {
+					let c = line[i];
+					if (c === '[') inBracket++;
+					else if (c === ']') inBracket = Math.max(0, inBracket - 1);
+					else if (c === '(') inParen++;
+					else if (c === ')') inParen = Math.max(0, inParen - 1);
+					if (c === '|' && (inBracket > 0 || inParen > 0)) out += '[[PIPE]]';
+					else out += c;
+				}
+				let cells = out.split('|');
+				if (cells.length && cells[0].trim() === '') cells.shift();
+				if (cells.length && cells[cells.length - 1].trim() === '') cells.pop();
+				return cells.map(c => c.trim().replace(/\[\[PIPE\]\]/g, '|'));
+			}
+
+			let headers = parseRow(tLines[0]);
+			let body = [];
+			let align = [];
+			if (tLines.length > 1) {
+				const sep = parseRow(tLines[1]);
+				if (sep.every(c => /^:?-+:?$/.test(c))) {
+					align = sep.map(c => {
+						let l = c.startsWith(':'), r = c.endsWith(':');
+						return (l && r) ? 'center' : (r ? 'right' : 'left');
+					});
+					for (let i = 2; i < tLines.length; i++) body.push(parseRow(tLines[i]));
+				} else {
+					for (let i = 1; i < tLines.length; i++) body.push(parseRow(tLines[i]));
+				}
+			}
+			
+			let tHtml = '<table><thead><tr>';
+			for (let c = 0; c < headers.length; c++) {
+				let st = align[c] ? ` style="text-align:${align[c]}"` : '';
+				tHtml += `<th${st}>${formatInline(headers[c])}</th>`;
+			}
+			tHtml += '</tr></thead><tbody>';
+			for (let row of body) {
+				tHtml += '<tr>';
+				for (let c = 0; c < row.length; c++) {
+					let st = align[c] ? ` style="text-align:${align[c]}"` : '';
+					tHtml += `<td${st}>${formatInline(row[c] || '')}</td>`;
+				}
+				tHtml += '</tr>';
+			}
+			tHtml += '</tbody></table>';
+			return tHtml;
+		}
+
+		function markdownToHTML(rawText) {
+			let text = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+			const codeBlocks = [];
+			const inlineCodes = [];
+			const mathExpressions = [];
+
+			text = text.replace(/(^|\n)[ \t]*```(.*)\n([\s\S]*?)\n[ \t]*```/g, (match, prefix, lang, code) => {
+				codeBlocks.push({ lang: lang.trim(), code: code });
+				return `${prefix}\n[[BLK${codeBlocks.length - 1}]]\n`;
+			});
+
+			text = text.replace(/`([^`\n]+)`/g, (match, code) => {
+				inlineCodes.push(code);
+				return `\x00INLC${inlineCodes.length - 1}\x00`;
+			});
+
+			text = text.replace(/(^|\n)[ \t]*\$\$([\s\S]*?)\$\$[ \t]*(?=\n|$)/g, (match, prefix, formula) => {
+				mathExpressions.push({ formula: formula.trim(), display: true });
+				return `${prefix}[[MATHD${mathExpressions.length - 1}]]`;
+			});
+
+			text = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, formula) => {
+				mathExpressions.push({ formula: formula.trim(), display: false });
+				return `[[MATHI${mathExpressions.length - 1}]]`;
+			});
+
+			text = text.replace(/(^|[^$])\$([^\s$]+)\$(?!\$)/g, (match, prefix, formula) => {
+				mathExpressions.push({ formula, display: false });
+				return `${prefix}[[MATHI${mathExpressions.length - 1}]]`;
+			});
+
+			function renderMath(index) {
+				const expression = mathExpressions[index];
+				if (!expression) return '';
+				let formula = expression.formula;
+				let pos = 0;
+
+				function skipSpace() {
+					while (/\s/.test(formula[pos] || '') && pos < formula.length) pos++;
+				}
+
+				function readArgument() {
+					skipSpace();
+					if (formula[pos] === '{') {
+						pos++;
+						return `<mrow>${parseSequence(true)}</mrow>`;
+					}
+					return parseAtom();
+				}
+
+				function readRawArgument() {
+					skipSpace();
+					if (formula[pos++] !== '{') throw new Error('Expected group');
+					const start = pos;
+					while (pos < formula.length && formula[pos] !== '}') pos++;
+					if (pos >= formula.length) throw new Error('Unclosed group');
+					const value = formula.slice(start, pos);
+					pos++;
+					return value;
+				}
+
+				function parseFragment(fragment) {
+					const oldFormula = formula, oldPos = pos;
+					formula = fragment; pos = 0;
+					const result = parseSequence();
+					formula = oldFormula; pos = oldPos;
+					return result;
+				}
+
+				function parseAtom() {
+					const ch = formula[pos++];
+					if (ch === '{') return `<mrow>${parseSequence(true)}</mrow>`;
+					if (ch === '\\') {
+						if (pos >= formula.length) throw new Error('Incomplete command');
+						let command;
+						if (/[A-Za-z]/.test(formula[pos])) {
+							const start = pos;
+							while (/[A-Za-z]/.test(formula[pos] || '')) pos++;
+							command = formula.slice(start, pos);
+						} else {
+							command = formula[pos++];
+						}
+						const symbols = {};
+						const addSymbols = (tag, data, attrs = '') => {
+							for (const item of data.trim().split(/\s+/)) {
+								const [name, code] = item.split(':');
+								symbols[name] = `<${tag}${attrs}>&#x${code};</${tag}>`;
+							}
+						};
+						addSymbols('mi', `
+							infty:221E alpha:03B1 beta:03B2 gamma:03B3 delta:03B4 epsilon:03F5 zeta:03B6 eta:03B7
+							theta:03B8 lambda:03BB mu:03BC nu:03BD
+							pi:03C0 rho:03C1 sigma:03C3 tau:03C4
+							varepsilon:03B5
+							Gamma:0393 Delta:0394
+						 
+						`);
+						addSymbols('mo', `
+							to:2192 rightarrow:2192 leftarrow:2190 Rightarrow:21D2 dots:2026 cdot:22C5 times:00D7
+							pm:00B1 le:2264 ge:2265 neq:2260 approx:2248 {:007B }:007D %:0025 $:0024
+							leftrightarrow:2194 mapsto:21A6 uparrow:2191 downarrow:2193
+							
+							leq:2264 geq:2265 ll:226A gg:226B
+							equiv:2261 sim:223C in:2208 notin:2209
+							subset:2282 subseteq:2286 forall:2200 exists:2203
+							emptyset:2205 varnothing:2205 nabla:2207 partial:2202 perp:22A5
+							parallel:2225 mid:2223 mp:2213 div:00F7
+							cup:222A cap:2229
+							setminus:2216 land:2227 lor:2228 wedge:2227 vee:2228
+							
+							
+							
+						`);
+						addSymbols('mo', 'sum:2211 prod:220F int:222B iint:222C iiint:222D oint:222E bigcap:22C2 bigcup:22C3 bigvee:22C1 bigwedge:22C0 coprod:2210', ' largeop="true"');
+						symbols.longrightarrow = '<mo stretchy="true">&#x27F6;</mo>';
+						if (command === 'begin') {
+							const environment = readRawArgument();
+							const delimiters = { cases: ['&#x007B;', ''], matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], vmatrix: ['|', '|'], Bmatrix: ['&#x007B;', '&#x007D;'] };
+							if (!delimiters[environment]) throw new Error('Unsupported environment');
+							const marker = `\\end{${environment}}`, end = formula.indexOf(marker, pos);
+							if (end < 0) throw new Error('Unclosed environment');
+							const body = formula.slice(pos, end);
+							pos = end + marker.length;
+							const rows = body.split('\\\\').map(row => `<mtr>${row.split('&').map(cell => `<mtd>${parseFragment(cell)}</mtd>`).join('')}</mtr>`).join('');
+							const [left, right] = delimiters[environment];
+							const wrap = value => value ? `<mo stretchy="true">${value}</mo>` : '';
+							return `<mrow>${wrap(left)}<mtable columnalign="left">${rows}</mtable>${wrap(right)}</mrow>`;
+						}
+						if (command === 'mathcal') {
+							const special = { B: 0x212C, E: 0x2130, F: 0x2131, H: 0x210B, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211B };
+							return `<mrow>${Array.from(readRawArgument()).map(char => {
+								const code = char.charCodeAt(0);
+								const mapped = special[char] || (code >= 65 && code <= 90 ? 0x1D49C + code - 65 : code);
+								return `<mi>${mapped === code ? escapeHtml(char) : `&#x${mapped.toString(16).toUpperCase()};`}</mi>`;
+							}).join('')}</mrow>`;
+						}
+						const accents = { hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', tilde: '~', widetilde: '~', dot: '˙', ddot: '¨', acute: '´', grave: '`', check: 'ˇ', breve: '˘' };
+						if (accents[command]) return `<mover accent="true">${readArgument()}<mo>${accents[command]}</mo></mover>`;
+						if (command === 'phantom') return `<mrow style="visibility:hidden">${parseFragment(readRawArgument())}</mrow>`;
+						if (command === 'text') return `<mtext style="white-space:pre">${escapeHtml(readRawArgument())}</mtext>`;
+						if (command === 'mathbb') {
+							const exceptions = { C: 0x2102, H: 0x210D, N: 0x2115, P: 0x2119, Q: 0x211A, R: 0x211D, Z: 0x2124 };
+							const value = readRawArgument();
+								return `<mrow>${Array.from(value).map(char => {
+								const code = char.charCodeAt(0);
+								let mapped = exceptions[char] || code;
+								if (!exceptions[char] && code >= 65 && code <= 90) mapped = 0x1D538 + code - 65;
+								else if (code >= 97 && code <= 122) mapped = 0x1D552 + code - 97;
+								else if (code >= 48 && code <= 57) mapped = 0x1D7D8 + code - 48;
+								const content = mapped === code ? escapeHtml(char) : `&#x${mapped.toString(16).toUpperCase()};`;
+								return /\s/.test(char) ? `<mtext>${content}</mtext>` : `<mi>${content}</mi>`;
+							}).join('')}</mrow>`;
+						}
+						if (command === 'sqrt') {
+							skipSpace();
+							let index = '';
+							if (formula[pos] === '[') {
+								const end = formula.indexOf(']', pos);
+								if (end < 0) throw new Error('Unclosed root index');
+								index = parseFragment(formula.slice(pos + 1, end)); pos = end + 1;
+							}
+							const base = readArgument();
+							return index ? `<mroot>${base}${index}</mroot>` : `<msqrt>${base}</msqrt>`;
+						}
+						if (command === 'operatorname') return `<mtext>${escapeHtml(readRawArgument())}</mtext>`;
+						if ('sin cos tan log ln exp min max sup inf lim det gcd'.split(' ').includes(command)) return `<mtext>${command}</mtext>`;
+						const styles = { mathbf: 'font-weight:bold', mathrm: 'font-style:normal', mathsf: 'font-family:sans-serif', mathtt: 'font-family:monospace' };
+						if (styles[command]) return `<mrow style="${styles[command]}">${readArgument()}</mrow>`;
+						if (command === 'frac' || command === 'dfrac' || command === 'tfrac') {
+							const numerator = readArgument();
+							const denominator = readArgument();
+							return `<mfrac>${numerator}${denominator}</mfrac>`;
+						}
+						if (command === 'xrightarrow') {
+							const label = readArgument();
+							return `<mover accent="true"><mo stretchy="true">&#x27F6;</mo>${label}</mover>`;
+						}
+						if (command === 'quad') return '<mspace width="1em"/>';
+						if (command === 'qquad') return '<mspace width="2em"/>';
+						if (command === ',') return '<mspace width="0.167em"/>';
+						if (command === ':') return '<mspace width="0.222em"/>';
+						if (command === ';') return '<mspace width="0.278em"/>';
+						if (command === '!') return '<mspace width="-0.167em"/>';
+						if (command === ' ' || command === '\\') return '<mspace width="0.333em"/>';
+						if (command === 'left' || command === 'right' || command === 'displaystyle') return '';
+						if (symbols[command]) return symbols[command];
+						throw new Error('Unsupported command');
+					}
+					if (/[0-9]/.test(ch)) {
+						let number = ch;
+						while (/[0-9.]/.test(formula[pos] || '')) number += formula[pos++];
+						return `<mn>${number}</mn>`;
+					}
+					if (/[A-Za-z]/.test(ch)) return `<mi>${ch}</mi>`;
+					if ('+,-=()[]|<>/:'.includes(ch)) return `<mo>${escapeHtml(ch)}</mo>`;
+					throw new Error('Unsupported symbol');
+				}
+
+				function parseSequence(stopAtBrace = false) {
+					const items = [];
+					while (pos < formula.length) {
+						skipSpace();
+						if (pos >= formula.length) break;
+						if (formula[pos] === '}') {
+							if (!stopAtBrace) throw new Error('Unexpected closing brace');
+							pos++;
+							return items.join('');
+						}
+						let base = parseAtom();
+						let sub = null, sup = null;
+						while (formula[pos] === '_' || formula[pos] === '^') {
+							const script = formula[pos++];
+							if (script === '_' ? sub !== null : sup !== null) throw new Error('Duplicate script');
+							const value = readArgument();
+							if (script === '_') sub = value;
+							else sup = value;
+						}
+						if (sub !== null && sup !== null) base = `<msubsup>${base}${sub}${sup}</msubsup>`;
+						else if (sub !== null) base = `<msub>${base}${sub}</msub>`;
+						else if (sup !== null) base = `<msup>${base}${sup}</msup>`;
+						items.push(base);
+					}
+					if (stopAtBrace) throw new Error('Unclosed group');
+					return items.join('');
+				}
+
+				try {
+					const body = parseSequence();
+					const display = expression.display ? ' display="block"' : '';
+					return `<math xmlns="http://www.w3.org/1998/Math/MathML"${display}><mrow>${body}</mrow></math>`;
+				} catch (e) {
+					const className = expression.display ? 'math-display' : 'math-inline';
+					return `<span class="math-fallback ${className}"><code>${escapeHtml(formula)}</code></span>`;
+				}
+			}
+
+			function formatInline(s) {
+				s = escapeHtml(s);
+				s = s.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+				const escapedEmphasis = [];
+				s = s.replace(/\\([*_])/g, (match, delimiter) => {
+					escapedEmphasis.push(delimiter);
+					return `\x01EM${escapedEmphasis.length - 1}\x01`;
+				});
+				for (let round = 0; round < 8; round++) {
+						const beforeRound = s;
+						s = s.replace(/\*\*\*([^\*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+						s = s.replace(/___([^_\n]+)___/g, '<strong><em>$1</em></strong>');
+						s = s.replace(/\*\*([^\*\n]+)\*\*/g, '<strong>$1</strong>');
+						s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+					s = s.replace(/(^|[^\w*\\])\*(?=[^\s*])([^\*\n]*[^\s*])\*(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
+					s = s.replace(/(^|[^\w_\\])_(?=\w)([^_\n]*\w)_(?=\W|$)/g, (match, prefix, content) => `${prefix}<em>${content}</em>`);
+					if (s === beforeRound) break;
+				}
+				s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+				s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+(?:\([^)]*\)[^)\s]*)*)\)/g, (match, text, href) => {
+					const safeHref = sanitizeUrl(href);
+					const inner = text.replace(/\x00INLC(\d+)\x00/g, (m, idx) => `<code>${escapeHtml(inlineCodes[idx] || '')}</code>`);
+					if (!safeHref) return `<span>${inner}</span>`;
+					return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+				});
+				
+				s = s.replace(/\x00INLC(\d+)\x00/g, (m, idx) => `<code>${escapeHtml(inlineCodes[idx] || '')}</code>`);
+				s = s.replace(/\x01EM(\d+)\x01/g, (match, idx) => escapedEmphasis[Number(idx)]);
+				return s;
+			}
+
+			const lines = text.split('\n');
+			const out = [];
+			let paraLines = [], listLines = [], tableLines = [];
+			let pendingBlanks = false;
+
+			function flushAll() {
+				if (paraLines.length) {
+					const raw = paraLines.join('\n').trim();
+					if (/^\[\[BLK\d+\]\]$/.test(raw)) {
+						out.push(raw);
+					} else {
+						out.push('<div class="md-p">' + paraLines.map(formatInline).join('<br>') + '</div>');
+					}
+					paraLines = [];
+				}
+				if (listLines.length) {
+					const renderList = (start, indent) => {
+						let html = '', i = start;
+						while (i < listLines.length && listLines[i].indent === indent) {
+							const type = listLines[i].type;
+							const startAttr = type === 'ol' && listLines[i].num !== '1' ? ` start="${listLines[i].num}"` : '';
+							html += `<${type}${startAttr}>`;
+							while (i < listLines.length && listLines[i].indent === indent && listLines[i].type === type) {
+								const item = listLines[i++];
+								let subs = '';
+								if (i < listLines.length && listLines[i].indent > indent) {
+									const nested = renderList(i, listLines[i].indent);
+									subs = nested.html;
+									i = nested.next;
+								}
+								html += `<li>${formatInline(item.text)}${subs}</li>`;
+							}
+							html += `</${type}>`;
+						}
+						return { html, next: i };
+					};
+					out.push(renderList(0, listLines[0].indent).html);
+					listLines = [];
+				}
+				if (tableLines.length) {
+					 out.push(renderTable(tableLines, formatInline));
+					 tableLines = [];
+				}
+			}
+
+			for (let i = 0; i < lines.length; i++) {
+				let line = lines[i], trimmed = line.trim();
+
+				if (pendingBlanks) {
+					const continuesList = listLines.length && (
+						(listLines[0].type === 'ul' && /^(\s*)([-*+])\s+/.test(line)) ||
+						(listLines[0].type === 'ol' && /^(\s*)\d+\.\s+/.test(line))
+					);
+					if (!continuesList) flushAll();
+					pendingBlanks = false;
+				}
+
+				if (/^\[\[BLK\d+\]\]$/.test(trimmed)) { flushAll(); out.push(trimmed); continue; }
+
+				const mathBlockMatch = trimmed.match(/^\[\[MATHD(\d+)\]\]$/);
+				if (mathBlockMatch) { flushAll(); out.push(`<div class="math-display">${renderMath(mathBlockMatch[1])}</div>`); continue; }
+
+				const hMatch = line.match(/^(#{1,6})\s+(.*)$/);
+				if (hMatch) {
+					flushAll();
+					out.push(`<h${hMatch[1].length}>${formatInline(hMatch[2])}</h${hMatch[1].length}>`);
+					continue;
+				}
+
+				if (/^(---+|___+|\*\*\*+)$/.test(trimmed)) { flushAll(); out.push('<hr>'); continue; }
+
+				if (trimmed.startsWith('>')) {
+					flushAll();
+					const qLines = [];
+					while (i < lines.length && lines[i].trim().startsWith('>')) {
+						qLines.push(lines[i].trim().replace(/^> ?/, '')); i++;
+					}
+					i--;
+					out.push(`<blockquote><div class="md-p">${qLines.map(formatInline).join('<br>')}</div></blockquote>`);
+					continue;
+				}
+
+				const ulMatch = line.match(/^(\s*)([-*+])\s+(.*)$/);
+				if (ulMatch) {
+					if (tableLines.length || paraLines.length) flushAll();
+					listLines.push({ type: 'ul', text: ulMatch[3], indent: ulMatch[1].length });
+					continue;
+				}
+				
+				const olMatch = line.match(/^(\s*)(\d+)\.\s+(.*)$/);
+				if (olMatch) {
+					if (tableLines.length || paraLines.length) flushAll();
+					listLines.push({ type: 'ol', text: olMatch[3], num: olMatch[2], indent: olMatch[1].length });
+					continue;
+				}
+
+				if (trimmed.startsWith('|')) {
+					if (listLines.length || paraLines.length) flushAll();
+					tableLines.push(line);
+					continue;
+				}
+				
+				if (trimmed === '') { pendingBlanks = true; continue; }
+
+				if (tableLines.length || listLines.length) flushAll();
+				paraLines.push(line);
+			}
+			flushAll();
+
+			let finalHtml = out.join('\n');
+			
+			finalHtml = finalHtml.replace(/\[\[BLK(\d+)\]\]/g, (match, idx) => {
+				let bc = codeBlocks[idx];
+				if (!bc) return match;
+				const escLang = escapeAttr(bc.lang);
+				const escCode = escapeHtml(bc.code);
+				const langCls = escLang ? ` class="language-${escLang}"` : '';
+				const langLabel = escLang ? `<span class="code-lang">${escLang}</span>` : `<span></span>`;
+				return `<div class="pre-wrapper"><div class="code-header">${langLabel}<button class="copy-block-btn" title="Copy code">Copy</button></div><pre><code${langCls}>${escCode}</code></pre></div>`;
+			});
+			finalHtml = finalHtml.replace(/\[\[MATHD(\d+)\]\]/g, (match, idx) => renderMath(idx));
+			finalHtml = finalHtml.replace(/\[\[MATHI(\d+)\]\]/g, (match, idx) => renderMath(idx));
+
+			return finalHtml;
+		}
+
+		// ----- UI Logic -----
+
+		function renderView() {
+			if (state.view === 'chat') {
+				chatView.classList.remove('hidden');
+				settingsView.classList.add('hidden');
+				renderModelSelect();
+				renderModeSelect();
+				renderWebToggle();
+				renderParams();
+				renderChatTabs();
+				renderChat();
+				userInput.focus();
+			} else {
+				chatView.classList.add('hidden');
+				settingsView.classList.remove('hidden');
+				populateSettings();
+				renderSettingsTemplates();
+			}
+		}
+
+		function renderChatTabs() {
+			for (const btn of chatTabs.querySelectorAll('.chat-tab')) {
+				const tab = normalizeChatTab(btn.dataset.tab);
+				btn.classList.toggle('active', tab === state.activeTab);
+				btn.setAttribute('aria-selected', tab === state.activeTab ? 'true' : 'false');
+			}
+		}
+
+		function abortActiveStream() {
+			if (!abortCtrl) return;
+			streamRunId++;
+			abortCtrl.abort();
+			abortCtrl = null;
+			sendBtn.textContent = 'Send';
+			sendBtn.classList.remove('stop');
+			statusSpan.textContent = '';
+		}
+
+		function switchChatTab(tab) {
+			tab = normalizeChatTab(tab);
+			if (tab === state.activeTab) return;
+			abortActiveStream();
+			state.chats[state.activeTab] = state.messages;
+			state.activeTab = tab;
+			state.messages = state.chats[tab];
+			streamIdx = null;
+			const saved = saveState(state);
+			renderView();
+			if (!saved) statusSpan.textContent = 'Storage full: changes not saved';
+		}
+
+		function renderModelSelect() {
+			modelSelect.innerHTML = '';
+			for (const m of state.settings.models) {
+				const opt = document.createElement('option');
+				opt.value = m; opt.textContent = m;
+				if (m === state.model) opt.selected = true;
+				modelSelect.appendChild(opt);
+			}
+		}
+
+		function renderModeSelect() {
+			modeSelect.innerHTML = '';
+			for (const t of state.settings.templates) {
+				const opt = document.createElement('option');
+				opt.value = t.id; opt.textContent = t.name;
+				if (t.id === state.mode) opt.selected = true;
+				modeSelect.appendChild(opt);
+			}
+		}
+
+		function renderWebToggle() {
+			webSearchToggle.checked = !!state.settings.webSearch?.enabled;
+		}
+
+		function getTemplateVars(modeId) {
+			const tplObj = state.settings.templates.find(t => t.id === modeId);
+			const tpl = (tplObj && tplObj.body) || '@input';
+			const nums = [];
+			const re = /@([1-9])/g;
+			let m;
+			while ((m = re.exec(tpl)) !== null) {
+				if (!nums.includes(m[1])) nums.push(m[1]);
+			}
+			nums.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+			return { tpl, nums };
+		}
+
+		function getWebMaxResults() {
+			const raw = parseInt(state.settings.webSearch?.maxResults, 10);
+			if (!Number.isFinite(raw)) return 5;
+			return Math.min(25, Math.max(1, raw));
+		}
+
+		function getWebMaxUses() {
+			const raw = parseInt(state.settings.webSearch?.maxUses, 10);
+			if (!Number.isFinite(raw)) return 10;
+			return Math.min(30, Math.max(1, raw));
+		}
+
+		function getWebMaxTotalResults() {
+			const raw = parseInt(state.settings.webSearch?.maxTotalResults, 10);
+			if (!Number.isFinite(raw)) return getWebMaxResults() * 5;
+			return Math.min(100, Math.max(1, raw));
+		}
+
+		function getWebTool() {
+			const maxResults = getWebMaxResults();
+			const maxUses = getWebMaxUses();
+			const maxTotalResults = Math.max(getWebMaxTotalResults(), maxResults * 2);
+			return {
+				type: 'openrouter:web_search',
+				parameters: {
+					engine: 'auto',
+					max_results: maxResults,
+					max_total_results: maxTotalResults,
+					max_uses: maxUses,
+					search_context_size: 'medium'
+				}
+			};
+		}
+
+		function normalizeAnnotation(annotation) {
+			const citation = annotation.type === 'url_citation' ? annotation.url_citation : annotation;
+			if (!citation || !citation.url) return null;
+			return {
+				title: citation.title || citation.url,
+				url: citation.url,
+				content: citation.content || ''
+			};
+		}
+
+		function collectAnnotations(rawAnnotations) {
+			if (!Array.isArray(rawAnnotations)) return;
+			const last = state.messages[state.messages.length - 1];
+			if (!last || last.role !== 'assistant') return;
+			if (!last.sources) last.sources = [];
+			const seen = new Set(last.sources.map(s => s.url));
+
+			for (const raw of rawAnnotations) {
+				const source = normalizeAnnotation(raw);
+				if (!source || seen.has(source.url)) continue;
+				last.sources.push(source);
+				seen.add(source.url);
+			}
+
+			saveState(state);
+		}
+
+		function renderSources(row, sources) {
+			if (!sources || !sources.length) return;
+
+			const sourceWrap = document.createElement('div');
+			sourceWrap.className = 'sources';
+
+			sources.forEach((source, idx) => {
+				const card = document.createElement('details');
+				card.className = 'source-card';
+
+				const summary = document.createElement('summary');
+				summary.textContent = `${idx + 1}. ${source.title}`;
+
+				const body = document.createElement('div');
+				body.className = 'source-body';
+
+				const link = document.createElement('a');
+				const safeUrl = sanitizeUrl(source.url);
+				if (safeUrl) {
+					link.href = safeUrl;
+					link.target = '_blank';
+					link.rel = 'noopener noreferrer';
+				}
+				link.textContent = source.url;
+
+				const snippet = document.createElement('div');
+				snippet.className = 'source-snippet';
+				snippet.textContent = source.content;
+
+				body.appendChild(link);
+				body.appendChild(snippet);
+				card.appendChild(summary);
+				card.appendChild(body);
+				sourceWrap.appendChild(card);
+			});
+
+			row.appendChild(sourceWrap);
+		}
+
+		function renderParams() {
+			paramBox.innerHTML = '';
+			const { nums } = getTemplateVars(state.mode);
+			if (!nums.length) return;
+			const vals = state.paramValues[state.mode] || {};
+			for (const n of nums) {
+				const chip = document.createElement('div');
+				chip.className = 'param-chip';
+				const label = document.createElement('label');
+				label.textContent = '@' + n;
+				const input = document.createElement('input');
+				input.type = 'text';
+				input.placeholder = '@' + n;
+				input.value = vals[n] || '';
+				input.addEventListener('input', () => {
+					if (!state.paramValues[state.mode]) state.paramValues[state.mode] = {};
+					state.paramValues[state.mode][n] = input.value;
+					saveState(state);
+				});
+				chip.appendChild(label);
+				chip.appendChild(input);
+				paramBox.appendChild(chip);
+			}
+		}
+
+		function getStreamRow() {
+			if (streamIdx === null) return null;
+			return chatLog.querySelector(`.msg[data-idx="${streamIdx}"]`);
+		}
+
+		function getChatViewport() {
+			const rect = chatLog.getBoundingClientRect();
+			const style = getComputedStyle(chatLog);
+			const paddingTop = parseFloat(style.paddingTop) || 0;
+			const paddingBottom = parseFloat(style.paddingBottom) || 0;
+			return {
+				top: rect.top + chatLog.clientTop + paddingTop,
+				bottom: rect.top + chatLog.clientTop + chatLog.clientHeight - paddingBottom
+			};
+		}
+
+		function getLastTextTail() {
+			const items = chatLog.querySelectorAll('.bubble-content');
+			const content = items[items.length - 1];
+			return content ? content.getBoundingClientRect() : null;
+		}
+
+		function captureTextTail() {
+			const tail = getLastTextTail();
+			return tail ? { bottom: tail.bottom } : null;
+		}
+
+		function isTailVisible(tail) {
+			if (!tail) return false;
+			const viewport = getChatViewport();
+			return tail.bottom <= viewport.bottom + 1 && tail.bottom >= viewport.top - 1;
+		}
+
+		function scrollToBottomIfTextCrossed(before) {
+			const after = getLastTextTail();
+			const row = getStreamRow();
+			const start = row?.querySelector('.bubble')?.getBoundingClientRect();
+			if (!before || !after || !start) return;
+			if (!isTailVisible(before) || isTailVisible(after)) return;
+
+			const viewport = getChatViewport();
+			const scrollDelta = Math.max(0, chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop);
+			if (start.top - scrollDelta >= viewport.top - 1) chatLog.scrollTop = chatLog.scrollHeight;
+		}
+
+		function renderChat() {
+			const scrollTop = chatLog.scrollTop;
+			chatLog.innerHTML = '';
+			for (let idx = 0; idx < state.messages.length; idx++) {
+				const msg = state.messages[idx];
+				const row = document.createElement('div');
+				row.className = 'msg ' + msg.role;
+				row.dataset.idx = idx;
+
+				const bubble = document.createElement('div');
+				bubble.className = 'bubble';
+
+				const contentDiv = document.createElement('div');
+				contentDiv.className = 'bubble-content';
+				contentDiv.innerHTML = markdownToHTML(msg.content);
+				bubble.appendChild(contentDiv);
+
+				const actionBar = document.createElement('div');
+				actionBar.className = 'bubble-actions';
+
+				if (msg.role === 'user') {
+					const retryBtn = document.createElement('button');
+					retryBtn.className = 'action-btn retry-msg-btn';
+					retryBtn.title = 'Retry from here';
+					retryBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.26l5.58 5.69"/></svg>';
+					actionBar.appendChild(retryBtn);
+				}
+
+				const copyBtn = document.createElement('button');
+				copyBtn.className = 'action-btn copy-msg-btn';
+				copyBtn.textContent = 'Copy';
+				copyBtn.title = 'Copy message';
+				actionBar.appendChild(copyBtn);
+
+				bubble.appendChild(actionBar);
+
+				const meta = document.createElement('div');
+				meta.className = 'meta';
+				meta.textContent = msg.role === 'user' ? 'You' : 'AI';
+				
+				if (msg.role === 'user') {
+					row.appendChild(meta);
+					row.appendChild(bubble);
+				} else {
+					renderSources(row, msg.sources);
+					row.appendChild(bubble);
+					row.appendChild(meta);
+				}
+				chatLog.appendChild(row);
+			}
+			chatLog.scrollTop = scrollTop;
+		}
+
+		function appendMessage(role, content, extra = {}) {
+			const idx = state.messages.length;
+			state.messages.push({ role, content, ...extra });
+			saveState(state);
+			renderChat();
+			streamIdx = role === 'assistant' ? idx : null;
+		}
+
+		function updateLastMessage(content, annotations, runId = streamRunId) {
+			if (runId !== streamRunId) return;
+			if (!state.messages.length) return;
+			const last = state.messages[state.messages.length - 1];
+			if (last.role !== 'assistant') return;
+			const tailBefore = captureTextTail();
+			last.content = content;
+			collectAnnotations(annotations);
+			saveState(state);
+			if (Array.isArray(annotations)) {
+				renderChat();
+			} else {
+				const contentDivs = chatLog.querySelectorAll('.msg.assistant .bubble-content');
+				const contentDiv = contentDivs[contentDivs.length - 1];
+				if (contentDiv) contentDiv.innerHTML = markdownToHTML(content);
+			}
+			scrollToBottomIfTextCrossed(tailBefore);
+		}
+
+		function updateLastMessageReasoning(reasoning, runId = streamRunId) {
+			if (runId !== streamRunId) return;
+			const last = state.messages[state.messages.length - 1];
+			if (!last || last.role !== 'assistant') return;
+			last.reasoning = reasoning;
+			saveState(state);
+		}
+
+		function applyTemplate(modeId, userText) {
+			const tplObj = state.settings.templates.find(t => t.id === modeId);
+			const tpl = (tplObj && tplObj.body) || '@input';
+			const vals = state.paramValues[modeId] || {};
+			
+			return tpl.replace(/@(input|[1-9])/g, (match, key) => {
+				if (key === 'input') return userText;
+				return vals[key] !== undefined ? vals[key] : '';
+			});
+		}
+
+		function buildPayloadMessages(messages, includeAssistantReasoning = false) {
+			return messages.map(m => {
+				const out = { role: m.role, content: m.content };
+				if (includeAssistantReasoning && m.role === 'assistant') {
+					out.reasoning = ' ';
+				}
+				return out;
+			});
+		}
+
+		function buildFlattenedPayloadMessages(messages) {
+			const parts = [];
+			for (const m of messages) {
+				const label = m.role === 'user' ? 'User' : (m.role === 'assistant' ? 'Assistant' : m.role);
+				const text = typeof m.content === 'string' ? m.content.trim() : '';
+				if (!text) continue;
+				parts.push(label + ': ' + text);
+			}
+			if (!parts.length) return [];
+			return [{
+				role: 'user',
+				content: 'Previous conversation:\n\n' + parts.join('\n\n') + '\n\nAnswer the latest user message.'
+			}];
+		}
+
+		function loadModelInfo(base) {
+			if (!modelInfoCache.has(base)) {
+				modelInfoCache.set(base, fetch(base + '/models')
+					.then(res => res.ok ? res.json() : null)
+					.then(data => Array.isArray(data?.data) ? data.data : [])
+					.catch(() => []));
+			}
+			return modelInfoCache.get(base);
+		}
+
+		async function requiresAssistantReasoning(base, model) {
+			const models = await loadModelInfo(base);
+			return models.find(m => m.id === model)?.reasoning?.mandatory === true;
+		}
+
+		function webFlattenCacheKey(base, model) {
+			return base + ' | ' + model;
+		}
+
+		function markWebFlattenRequired(base, model, required) {
+			webFlattenRequiredCache.set(webFlattenCacheKey(base, model), Boolean(required));
+		}
+
+		function isWebFlattenRequired(base, model) {
+			return webFlattenRequiredCache.get(webFlattenCacheKey(base, model)) === true;
+		}
+
+		function describeApiError(error) {
+			let message = typeof error === 'string'
+				? error
+				: (error?.message || JSON.stringify(error));
+			const raw = typeof error === 'object' ? error?.metadata?.raw : '';
+			if (raw) {
+				try {
+					const nested = JSON.parse(raw);
+					message += ': ' + (nested.error?.message || nested.message || raw);
+				} catch (e) {
+					message += ': ' + raw;
+				}
+			}
+			return message;
+		}
+
+		function describeErrorPayload(text) {
+			if (!text) return 'Empty error response';
+			try {
+				const parsed = JSON.parse(text);
+				return describeApiError(parsed.error || parsed);
+			} catch (e) {
+				return text;
+			}
+		}
+
+		function handleSend() {
+			const text = userInput.value.trim();
+			if (!text) return;
+			if (!state.settings.apiKey.trim()) {
+				alert('Please set your API key in Settings.');
+				return;
+			}
+			const effectiveText = applyTemplate(state.mode, text);
+			const scrollBefore = captureTextTail();
+			appendMessage('user', effectiveText);
+			userInput.value = '';
+			executeInference(scrollBefore);
+		}
+
+		async function executeInference(scrollBefore = null, restoreTail = null) {
+			if (abortCtrl) {
+				abortCtrl.abort();
+				abortCtrl = null;
+				sendBtn.textContent = 'Send';
+				sendBtn.classList.remove('stop');
+				statusSpan.textContent = '';
+				return;
+			}
+
+			sendBtn.textContent = 'Stop';
+			sendBtn.classList.add('stop');
+			statusSpan.textContent = state.settings.webSearch?.enabled ? 'Thinking with web search...' : 'Thinking...';
+			const runId = ++streamRunId;
+			abortCtrl = new AbortController();
+			const mySignal = abortCtrl.signal;
+			runStreamedAny = false;
+
+			const limit = Math.max(1, parseInt(state.settings.contextLength) || 10);
+			const recent = state.messages.slice(-limit);
+			
+			const baseMessages = [];
+			if (state.settings.systemPrompt.trim()) {
+				baseMessages.push({ role: 'system', content: state.settings.systemPrompt.trim() });
+			}
+			if (state.settings.webSearch?.enabled) {
+				baseMessages.push({ role: 'system', content: 'When using web results, cite sources with markdown links using the provided source URLs. Do not invent sources.' });
+			}
+
+			const base = state.settings.apiBase.replace(/\/+$/, '');
+			const url = base + '/chat/completions';
+			const includeAssistantReasoning = await requiresAssistantReasoning(base, state.model);
+			if (runId !== streamRunId || mySignal.aborted) return;
+
+			const makePayload = (includeAssistantReasoning, flattenHistory = false) => {
+				const useWebTool = Boolean(state.settings.webSearch?.enabled);
+				const hasAssistantHistory = recent.some(m => m.role === 'assistant');
+				const shouldFlatten = flattenHistory
+					|| (useWebTool && hasAssistantHistory && isWebFlattenRequired(base, state.model));
+				const historyMessages = shouldFlatten
+					? buildFlattenedPayloadMessages(recent)
+					: buildPayloadMessages(recent, includeAssistantReasoning);
+				const payload = {
+					model: state.model,
+					messages: [...baseMessages, ...historyMessages],
+					stream: true
+				};
+				if (useWebTool) {
+					payload.tools = [getWebTool()];
+				}
+				return payload;
+			};
+
+			streamIdx = null;
+			if (!scrollBefore) scrollBefore = captureTextTail();
+			appendMessage('assistant', '');
+			scrollToBottomIfTextCrossed(scrollBefore);
+
+			const postPayload = (payload) => fetch(url, {
+				method: 'POST',
+				credentials: 'omit',
+				referrerPolicy: 'no-referrer',
+				headers: {
+					'Content-Type': 'application/json',
+					'Authorization': 'Bearer ' + state.settings.apiKey
+				},
+				body: JSON.stringify(payload),
+				signal: mySignal
+			});
+
+			const readStream = async (res) => {
+				const reader = res.body.getReader();
+				const decoder = new TextDecoder('utf-8');
+				let assistantText = '';
+				let reasoningText = '';
+				let sseBuffer = '';
+				let separateAfterSearch = false;
+				let streamedAny = false;
+				const seenSearchUrls = new Set();
+
+				const handleSseLine = (rawLine) => {
+					const line = rawLine.trim();
+					if (!line || line.startsWith(':')) return;
+					if (!line.startsWith('data:')) return;
+					const data = line.slice(5).trim();
+					if (data === '[DONE]') return;
+
+					let json;
+					try {
+						json = JSON.parse(data);
+					} catch (e) {
+						throw new Error('Invalid SSE JSON: ' + data.slice(0, 200));
+					}
+
+					if (json.error) {
+						throw new Error(describeApiError(json.error));
+					}
+
+					const choice = json.choices && json.choices[0];
+					const delta = choice && choice.delta ? choice.delta : {};
+					const annotations = delta.annotations || (choice.message && choice.message.annotations);
+					const reasoningDelta = typeof delta.reasoning === 'string'
+						? delta.reasoning
+						: (typeof delta.reasoning_content === 'string' ? delta.reasoning_content : '');
+					if (reasoningDelta) {
+						reasoningText += reasoningDelta;
+						updateLastMessageReasoning(reasoningText, runId);
+						streamedAny = true;
+					}
+					const searchToolCall = Array.isArray(delta.tool_calls) && delta.tool_calls.some(call =>
+						/web[_-]?search/i.test(String(call.function?.name || call.type || ''))
+					);
+					const newSearchAnnotation = Array.isArray(annotations) && annotations.some(raw => {
+						const source = normalizeAnnotation(raw);
+						if (!source || seenSearchUrls.has(source.url)) return false;
+						seenSearchUrls.add(source.url);
+						return true;
+					});
+					if (searchToolCall || newSearchAnnotation) separateAfterSearch = true;
+					if (typeof delta.content === 'string') {
+						if (delta.content && separateAfterSearch) {
+							if (assistantText && !/[\r\n]$/.test(assistantText)) assistantText += '\n\n';
+							separateAfterSearch = false;
+						}
+						assistantText += delta.content;
+						if (delta.content) streamedAny = true;
+						updateLastMessage(assistantText, annotations, runId);
+					} else if (Array.isArray(annotations)) {
+						updateLastMessage(assistantText, annotations, runId);
+					}
+				};
+
+				try {
+					while (true) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						sseBuffer += decoder.decode(value, { stream: true });
+						const lines = sseBuffer.split(/\r?\n/);
+						sseBuffer = lines.pop() || '';
+						for (const line of lines) handleSseLine(line);
+					}
+					if (sseBuffer.trim()) handleSseLine(sseBuffer);
+					return { error: null, streamedAny };
+				} catch (error) {
+					return { error, streamedAny };
+				}
+			};
+
+			try {
+				const hasAssistantHistory = recent.some(m => m.role === 'assistant');
+				const canFlattenHistory = Boolean(state.settings.webSearch?.enabled) && hasAssistantHistory;
+				let usedReasoning = includeAssistantReasoning;
+				let usedFlatten = canFlattenHistory && isWebFlattenRequired(base, state.model);
+				let payload = makePayload(usedReasoning, usedFlatten);
+
+				while (true) {
+					let res = await postPayload(payload);
+
+					if (res.status === 400) {
+						const errorText = await res.text().catch(() => '');
+						const missingReasoning = /missing its reasoning|allow_missing_thinking/i.test(errorText);
+						const retryableInvalid = /invalid request|Model call failed/i.test(errorText);
+
+						if (missingReasoning && !usedReasoning) {
+							usedReasoning = true;
+							payload = makePayload(true, usedFlatten);
+							continue;
+						}
+						if ((retryableInvalid || missingReasoning) && canFlattenHistory && !usedFlatten) {
+							usedFlatten = true;
+							payload = makePayload(usedReasoning, true);
+							continue;
+						}
+						throw new Error('HTTP 400: ' + describeErrorPayload(errorText));
+					}
+
+					if (!res.ok) {
+						throw new Error('HTTP ' + res.status + ': ' + describeErrorPayload(await res.text().catch(() => '')));
+					}
+
+					const streamResult = await readStream(res);
+					runStreamedAny = streamResult.streamedAny;
+					if (!streamResult.error) {
+						if (canFlattenHistory) {
+							markWebFlattenRequired(base, state.model, usedFlatten);
+						}
+						return;
+					}
+					if (streamResult.streamedAny) throw streamResult.error;
+
+					const message = String(streamResult.error?.message || '');
+					const missingReasoning = /missing its reasoning|allow_missing_thinking/i.test(message);
+					const retryableInvalid = /invalid request|Model call failed/i.test(message);
+
+					if (missingReasoning && !usedReasoning) {
+						usedReasoning = true;
+						payload = makePayload(true, usedFlatten);
+						continue;
+					}
+					if ((retryableInvalid || missingReasoning) && canFlattenHistory && !usedFlatten) {
+						usedFlatten = true;
+						payload = makePayload(usedReasoning, true);
+						continue;
+					}
+					throw streamResult.error;
+				}
+			} catch (err) {
+				if (err.name === 'AbortError') {
+					updateLastMessage((state.messages[state.messages.length - 1]?.content || '') + '\n\n`[Stopped]`', undefined, runId);
+				} else {
+					updateLastMessage('**Error:** ' + err.message, undefined, runId);
+					if (restoreTail && !runStreamedAny) {
+						state.messages = state.messages.concat(restoreTail);
+						saveState(state);
+						renderChat();
+					}
+				}
+			} finally {
+				if (runId === streamRunId) {
+					sendBtn.textContent = 'Send';
+					sendBtn.classList.remove('stop');
+					abortCtrl = null;
+					streamIdx = null;
+					statusSpan.textContent = '';
+					userInput.focus();
+				}
+			}
+		}
+
+		function populateSettings() {
+			sApiBase.value = state.settings.apiBase;
+			sApiKey.value = state.settings.apiKey;
+			sModels.value = normalizeModelList(state.settings.models).join('\n');
+			sSystem.value = state.settings.systemPrompt;
+			sContext.value = state.settings.contextLength;
+			sWebMaxResults.value = getWebMaxResults();
+			sWebMaxUses.value = getWebMaxUses();
+			sWebMaxTotalResults.value = getWebMaxTotalResults();
+		}
+
+		function createTemplateRow(tpl) {
+			const row = document.createElement('div');
+			row.className = 'template-row';
+			row.dataset.id = tpl ? tpl.id : ('tpl-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6));
+
+			const nameIn = document.createElement('input');
+			nameIn.type = 'text';
+			nameIn.className = 'tpl-name';
+			nameIn.placeholder = 'Name';
+			nameIn.value = tpl ? tpl.name : '';
+
+			const bodyIn = document.createElement('input');
+			bodyIn.type = 'text';
+			bodyIn.className = 'tpl-body';
+			bodyIn.placeholder = 'Template (e.g. Translate to @1: @input)';
+			bodyIn.value = tpl ? tpl.body : '';
+
+			const rem = document.createElement('button');
+			rem.type = 'button';
+			rem.className = 'btn remove-tpl';
+			rem.textContent = 'Remove';
+			rem.addEventListener('click', () => {
+				if (templatesList.childElementCount <= 1) {
+					alert('At least one template is required.');
+					return;
+				}
+				row.remove();
+			});
+
+			row.appendChild(nameIn);
+			row.appendChild(bodyIn);
+			row.appendChild(rem);
+			return row;
+		}
+
+		function renderSettingsTemplates() {
+			templatesList.innerHTML = '';
+			for (const tpl of state.settings.templates) {
+				templatesList.appendChild(createTemplateRow(tpl));
+			}
+		}
+
+		addTemplateBtn.addEventListener('click', () => {
+			templatesList.appendChild(createTemplateRow(null));
+		});
+
+		function saveSettings() {
+			const base = sApiBase.value.trim() || 'https://openrouter.ai/api/v1';
+			const models = normalizeModelList(sModels.value.split('\n'));
+			state.model = normalizeSelectedModel(state.model, models);
+
+			const rows = templatesList.querySelectorAll('.template-row');
+			const newTemplates = [];
+			for (const row of rows) {
+				const name = row.querySelector('.tpl-name').value.trim();
+				const body = row.querySelector('.tpl-body').value.trim();
+				if (!name && !body) continue;
+				const id = row.dataset.id || ('tpl-' + Date.now().toString(36));
+				newTemplates.push({ id, name: name || id, body: body || '@input' });
+			}
+
+			if (!newTemplates.length) {
+				alert('At least one template is required.');
+				return;
+			}
+
+			state.settings.apiBase = base;
+			state.settings.apiKey = sApiKey.value;
+			state.settings.models = models;
+			state.settings.systemPrompt = sSystem.value.trim() || DEFAULT_STATE.settings.systemPrompt;
+			state.settings.contextLength = parseInt(sContext.value) || 10;
+
+			const webMaxResultsRaw = parseInt(sWebMaxResults.value, 10);
+			const webMaxResults = Number.isFinite(webMaxResultsRaw) ? Math.min(25, Math.max(1, webMaxResultsRaw)) : getWebMaxResults();
+			const webMaxUsesRaw = parseInt(sWebMaxUses.value, 10);
+			const webMaxUses = Number.isFinite(webMaxUsesRaw) ? Math.min(30, Math.max(1, webMaxUsesRaw)) : getWebMaxUses();
+			const webMaxTotalResultsRaw = parseInt(sWebMaxTotalResults.value, 10);
+			const webMaxTotalResults = Number.isFinite(webMaxTotalResultsRaw) ? Math.min(100, Math.max(1, webMaxTotalResultsRaw)) : getWebMaxTotalResults();
+
+			state.settings.webSearch = {
+				enabled: webSearchToggle.checked,
+				maxResults: webMaxResults,
+				maxUses: webMaxUses,
+				maxTotalResults: Math.max(webMaxTotalResults, webMaxResults * 2)
+			};
+			state.settings.templates = newTemplates;
+
+			if (!newTemplates.find(t => t.id === state.mode)) {
+				state.mode = newTemplates[0].id;
+			}
+
+			const validIds = new Set(newTemplates.map(t => t.id));
+			for (const k of Object.keys(state.paramValues)) {
+				if (!validIds.has(k)) delete state.paramValues[k];
+			}
+
+			saveState(state);
+			state.view = 'chat';
+			renderView();
+		}
+
+		function exportChat(format) {
+			if (!state.messages.length) return;
+			const lines = [];
+			for (const msg of state.messages) {
+				const label = msg.role === 'user' ? 'You' : 'AI';
+				let content = msg.content || '';
+				content = content.replace(/\n\n`\[Stopped\]`\s*$/, '').trim();
+				if (!content) continue;
+				if (format === 'md') {
+					lines.push(`**${label}:**\n\n${content}\n`);
+				} else {
+					const plain = content
+						.replace(/```[\s\S]*?```/g, m => m.replace(/```\w*\n?/g, '').replace(/```$/m, ''))
+						.replace(/\*\*(.*?)\*\*/g, '$1')
+						.replace(/\*(.*?)\*/g, '$1')
+						.replace(/`([^`]+)`/g, '$1')
+						.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+					lines.push(`${label}:\n${plain}\n`);
+				}
+			}
+			const ext = format === 'md' ? 'md' : 'txt';
+			const mime = format === 'md' ? 'text/markdown' : 'text/plain';
+			const blob = new Blob([lines.join('\n')], { type: mime });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `chat-${new Date().toISOString().slice(0, 10)}.${ext}`;
+			a.click();
+			URL.revokeObjectURL(url);
+		}
+
+		// Listeners
+		clearChatBtn.addEventListener('click', () => {
+			if (abortCtrl) return;
+			state.messages = [];
+			state.chats[state.activeTab] = state.messages;
+			streamIdx = null;
+			saveState(state);
+			renderChat();
+			userInput.focus();
+		});
+
+		exportChatBtn.addEventListener('click', (e) => {
+			const format = e.shiftKey ? 'txt' : 'md';
+			exportChat(format);
+		});
+
+		chatTabs.addEventListener('click', (e) => {
+			const btn = e.target.closest('.chat-tab');
+			if (btn) switchChatTab(btn.dataset.tab);
+		});
+
+		sendBtn.addEventListener('click', () => {
+			if (abortCtrl) { executeInference(); } // handles aborting
+			else { handleSend(); }
+		});
+
+		userInput.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' && !e.shiftKey) {
+				e.preventDefault();
+				if (!abortCtrl) handleSend();
+			}
+		});
+
+		modeSelect.addEventListener('change', () => {
+			state.mode = modeSelect.value;
+			renderParams();
+			saveState(state);
+		});
+
+		modelSelect.addEventListener('change', () => {
+			state.model = modelSelect.value;
+			saveState(state);
+		});
+
+		webSearchToggle.addEventListener('change', () => {
+			if (!state.settings.webSearch) state.settings.webSearch = deepClone(DEFAULT_STATE.settings.webSearch);
+			state.settings.webSearch.enabled = webSearchToggle.checked;
+			saveState(state);
+		});
+
+		settingsBtn.addEventListener('click', () => { state.view = 'settings'; saveState(state); renderView(); });
+		backBtn.addEventListener('click', () => { state.view = 'chat'; renderView(); });
+		saveBtn.addEventListener('click', saveSettings);
+
+		chatLog.addEventListener('click', (e) => {
+			const retryBtn = e.target.closest('.retry-msg-btn');
+			if (retryBtn && !abortCtrl) {
+				const msgRow = retryBtn.closest('.msg');
+				const idx = msgRow ? parseInt(msgRow.dataset.idx, 10) : NaN;
+				if (!isNaN(idx) && state.messages[idx] && state.messages[idx].role === 'user') {
+					const removed = state.messages.slice(idx + 1);
+					state.messages = state.messages.slice(0, idx + 1);
+					state.chats[state.activeTab] = state.messages;
+					streamIdx = null;
+					saveState(state);
+					renderChat();
+					executeInference(null, removed.length ? removed : null);
+				}
+				return;
+			}
+
+			const blockBtn = e.target.closest('.copy-block-btn');
+			if (blockBtn) {
+				const pre = blockBtn.closest('.pre-wrapper')?.querySelector('pre code');
+				const raw = pre ? pre.textContent : '';
+				navigator.clipboard.writeText(raw).then(() => {
+					blockBtn.textContent = 'Copied!';
+					setTimeout(() => blockBtn.textContent = 'Copy', 1200);
+				}).catch(() => {});
+				return;
+			}
+			
+			const msgBtn = e.target.closest('.copy-msg-btn');
+			if (msgBtn) {
+				const msgRow = msgBtn.closest('.msg');
+				const idx = msgRow ? parseInt(msgRow.dataset.idx, 10) : NaN;
+				if (!isNaN(idx) && state.messages[idx]) {
+					navigator.clipboard.writeText(state.messages[idx].content).then(() => {
+						msgBtn.textContent = 'Copied!';
+						setTimeout(() => msgBtn.textContent = 'Copy', 1200);
+					}).catch(() => {});
+				}
+				return;
+			}
+		});
+
+		renderView();
+	</script>
 </body>
 </html>
