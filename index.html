@@ -116,7 +116,8 @@ pre code { padding: 0; border-radius: 0; font-size: 0.9rem; white-space: pre; ba
 .chat-tabs { display: flex; gap: 0.25rem; flex: 0 0 auto }
 .chat-tab { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--border); color: var(--fg); cursor: pointer; font-size: 0.85rem; font-weight: 600; transition:filter .12s; background:var(--ai-bubble); border-radius:999px }
 .chat-tab:hover { border-color: var(--accent) }
-.chat-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg) }
+.chat-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); outline: 3px double var(--accent); outline-offset: 1px }
+		@media (forced-colors: active) { .chat-tab.active { outline-color: Highlight; border-color: Highlight } }
 .template-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem }
 .template-row input { padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.95rem; background: var(--bg) }
 .template-row .tpl-name { flex: 0 0 160px }
